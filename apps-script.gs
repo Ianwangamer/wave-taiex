@@ -33,12 +33,18 @@ function tick() {
   const now = new Date();
   const live = inSession(now);
   if (live) bump();
-  const codes = WARM.concat(recentCodes()).filter((c, i, a) => a.indexOf(c) === i);
+  if (blocked()) return; // 證交所正在擋，先休息
+  const codes = (live ? WARM.concat(recentCodes()) : WARM).filter((c, i, a) => a.indexOf(c) === i);
   codes.forEach((c, i) => {
     if (i && live) Utilities.sleep(1000); // 不要一次打太多請求給證交所
+    if (blocked()) return;
     try { getSymbol(c, live); } catch (err) { console.log(c + ' ' + err); }
   });
 }
+
+/* 證交所擋請求時（回傳網頁而不是資料），10 分鐘內不再去抓 */
+function blocked() { return CacheService.getScriptCache().get('twse_block') === '1'; }
+function markBlocked() { CacheService.getScriptCache().put('twse_block', '1', 600); }
 
 function bump() {
   const now = new Date();
@@ -109,14 +115,19 @@ function getSymbol(code, force) {
       const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
       const ym = Utilities.formatDate(d, TZ, 'yyyyMM');
       let month = ym !== thisMonth ? stored[ym] : null;
-      if (!month && fails >= 2) { missing.push(ym); continue; } // 證交所連續失敗就先停，下次再補
+      if (!month && (fails >= 2 || blocked())) { // 證交所連續失敗或正在擋：先用現有資料，下次再補
+        if (ym === thisMonth) { const c = cache.get('cur:' + code); if (c) month = JSON.parse(c); }
+        if (!month) { missing.push(ym); continue; }
+      }
       if (!month) {
-        for (let t = 0; t < 2 && !month; t++) {
+        for (let t = 0; t < 2 && !month && !blocked(); t++) {
           if (fetched > 0 || t > 0) Utilities.sleep(t ? 3000 : 1500); // 證交所會擋太密集的請求
           month = fetchMonth(code, ym);
           fetched++;
         }
-        if (month && ym !== thisMonth && month.rows.length) writeStore(store, code, ym, month);
+        if (month && ym !== thisMonth) writeStore(store, code, ym, month); // 沒有資料的月份也記下，不再重抓
+        if (month && ym === thisMonth) cache.put('cur:' + code, JSON.stringify(month), 21600);
+        if (!month && ym === thisMonth) { const c = cache.get('cur:' + code); if (c) month = JSON.parse(c); }
         fails = month ? 0 : fails + 1;
       }
       if (month) {
@@ -145,9 +156,10 @@ function fetchMonth(code, ym) {
     : 'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=' + ym + '01&stockNo=' + code + '&response=json';
   let res;
   try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); } catch (err) { return null; } // 連線錯誤時回 null，外層會重試
-  if (res.getResponseCode() !== 200) return null;
+  const text = res.getResponseCode() === 200 ? res.getContentText() : '';
+  if (!text || /^\s*</.test(text) || /SECURITY REASONS/i.test(text)) { if (/SECURITY|<html/i.test(text) || res.getResponseCode() === 403) markBlocked(); return null; }
   let j;
-  try { j = JSON.parse(res.getContentText()); } catch (err) { return null; }
+  try { j = JSON.parse(text); } catch (err) { return null; }
   if (j.stat !== 'OK' || !j.data) return { rows: [], name: '' };
   const f = j.fields || [];
   const col = n => f.indexOf(n);

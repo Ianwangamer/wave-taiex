@@ -106,6 +106,21 @@ html{scroll-padding-top:72px}
 @keyframes lfade{0%,8%{opacity:0}20%,88%{opacity:1}100%{opacity:0}}
 @keyframes lpulse{0%,100%{opacity:.35}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.ldp{animation:none;stroke-dashoffset:0}.ldl{animation:none;opacity:1}.ldt,.dot.wait{animation:none;opacity:1}}
+.exf{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:12px 0 16px}
+.exf input{font:16px "Archivo","Noto Sans TC",sans-serif;height:44px;flex:1 1 16em;padding:0 12px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink)}
+.exf label{flex-basis:100%}
+.card-x{border-collapse:collapse;width:100%;max-width:760px;margin:0 0 24px;background:#fff;color:#111;font:15px/1.45 "Noto Sans TC","PingFang TC",sans-serif;table-layout:fixed}
+.card-x td{border:1px solid #333;padding:4px 6px;vertical-align:middle;word-break:break-all}
+.card-x td[contenteditable]:focus{outline:2px solid #d7002a;outline-offset:-2px}
+.card-x .big{font-size:20px;color:#d7002a}
+.card-x .lab{text-align:right;color:#1d3fbf;font-size:18px}
+.card-x .blue{color:#1d3fbf}.card-x .red{color:#d7002a}
+.card-x .yel{background:#fff7b0;font-size:12.5px}
+.card-x .cya{background:#d9f7ff}
+.card-x .ttl{background:#d9f7ff;color:#1d3fbf;font-size:18px}
+.card-x .sm{font-size:13px}
+.card-x .note{font-size:12.5px}
+.ex-scroll{overflow-x:auto}
 footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 @media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr))}.concept{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.two,.grid3{grid-template-columns:minmax(0,1fr)}.quote{grid-template-columns:minmax(0,1fr)}.fig{min-height:340px}}
@@ -113,7 +128,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 </style>
 </head>
 <body>
-<nav class="nav" aria-label="主選單"><div class="wrap"><a class="brand" href="#top">五波三段看大盤</a><div class="navl"><a href="#chart-sec">走勢</a><a href="#frames">三週期</a><a href="#indicators">指標</a><a href="#method">方法</a><a href="#about">關於</a></div></div></nav>
+<nav class="nav" aria-label="主選單"><div class="wrap"><a class="brand" href="#top">五波三段看大盤</a><div class="navl"><a href="#chart-sec">走勢</a><a href="#frames">三週期</a><a href="#indicators">指標</a><a href="#export">匯出簡訊</a><a href="#method">方法</a><a href="#about">關於</a></div></div></nav>
 
 <header class="band top" id="top">
 <div class="wrap">
@@ -186,6 +201,22 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 <div class="wrap">
   <h2>近 10 個交易日</h2>
   <div class="scroll"><table id="recent"><thead><tr><th>日期</th><th class="n">開</th><th class="n">高</th><th class="n">低</th><th class="n">收</th><th class="n">漲跌</th><th>高低點</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="export" style="background:var(--panel)">
+<div class="wrap">
+  <h2>匯出投資簡訊</h2>
+  <p>照原報表的「個股投資簡訊」格式，自動產生每檔股票的波段、均線、指標與操作策略。預覽裡的文字可以直接點進去修改，下載的 Excel 檔也能再編輯。</p>
+  <form class="exf" id="exForm" autocomplete="off">
+    <label for="exCodes" class="mu">股票代碼（可多檔，用逗號或空白分開）</label>
+    <input id="exCodes" placeholder="例如 8996, 2421, 2330">
+    <button type="submit">產生預覽</button>
+    <button type="button" id="exXlsx" disabled>下載 Excel（可編輯）</button>
+    <button type="button" id="exCopy" disabled>複製文字</button>
+    <p class="mu" id="exMsg" style="flex-basis:100%;margin:0;font-size:14px"></p>
+  </form>
+  <div id="exOut"></div>
 </div>
 </section>
 
@@ -419,9 +450,9 @@ function parseIntra(vals){const g=i=>String(vals[i]?.[0]??'').trim();const d=g(0
  return [r.o,r.h,r.l,r.z].every(isFinite)?r:null}
 const fmtT=d=>d.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
 async function getApi(code){if(!CONFIG.api)throw new Error('no_api');const r=await fetch(`${CONFIG.api}?code=${encodeURIComponent(code)}&t=${Date.now()}`,{cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j||!j.ok)throw new Error(j?.error||'bad');
- const rows=(j.rows||[]).filter(x=>Array.isArray(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&x.slice(1,5).every(v=>typeof v==='number'&&v>0)).map(x=>x.slice(0,5)).sort((a,b)=>a[0]<b[0]?-1:1);
+ const rows=(j.rows||[]).filter(x=>Array.isArray(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&x.slice(1,5).every(v=>typeof v==='number'&&v>0)).map(x=>[x[0],x[1],x[2],x[3],x[4],typeof x[5]==='number'&&x[5]>0?x[5]:null]).sort((a,b)=>a[0]<b[0]?-1:1);
  const it=j.intra;const intraOk=it&&/^\d{4}-\d{2}-\d{2}$/.test(it.date)&&['o','h','l','z'].every(k=>typeof it[k]==='number'&&it[k]>0)?{date:it.date,t:String(it.t||'').replace(/[^0-9:]/g,'').slice(0,5),o:it.o,h:it.h,l:it.l,z:it.z,y:typeof it.y==='number'?it.y:NaN}:null;
- return {code:String(j.code||code).replace(/[^0-9A-Z]/g,''),name:String(j.name||'').slice(0,20),rows,intra:intraOk,missing:Array.isArray(j.missing)&&j.missing.length>0}}
+ return {code:String(j.code||code).replace(/[^0-9A-Z]/g,''),name:String(j.name||'').slice(0,20),market:j.market==='otc'?'otc':'tse',rows,intra:intraOk,missing:Array.isArray(j.missing)&&j.missing.length>0}}
 /* 瀏覽器記住上次資料：再次打開時先秒開，背景更新 */
 const LKEY=c=>'wave-data-'+c;
 function saveLocal(code,d){try{localStorage.setItem(LKEY(code),JSON.stringify({t:Date.now(),...d}))}catch(e){}}
@@ -443,7 +474,7 @@ async function loadIndex(){let msg='';
 async function loadStock(code,first){try{const j=await getApi(code);if(sym.code!==code)return;
   if(j.rows.length<30)throw new Error('short');stock=j;saveLocal(code,{rows:j.rows,intra:j.intra,name:j.name});sym={code,name:`${code} ${j.name}`.trim()};rebuild();lastOk=Date.now();
   setStatus(j.missing?'warn':'live',`${j.missing?'部分月份證交所暫時沒回應，稍後重新整理會補齊；':''}最新資料 ${lastDay()}${intraBar?`，盤中 ${stock.intra.t}`:''}；${fmtT(new Date())} 讀取`);$('symMsg').textContent=''}
- catch(e){const m=e.message;const t=m==='no_api'?'個股功能還沒啟用：要先部署試算表裡的個股資料服務，網址填進 CONFIG.api。':m==='no_data'||m==='short'?`查不到 ${code} 的資料。目前只支援上市股票與 ETF，上櫃股票之後會加。`:m==='bad_code'?'股票代碼格式不對，請輸入 4～6 位數字。':m==='busy'?'證交所暫時忙碌，請過一分鐘再試。':'暫時讀不到個股資料，請稍後再試。';
+ catch(e){const m=e.message;const t=m==='no_api'?'個股功能還沒啟用：要先部署試算表裡的個股資料服務，網址填進 CONFIG.api。':m==='no_data'||m==='short'?`查不到 ${code} 的資料。請確認代碼是否正確（支援上市、上櫃股票與 ETF）。`:m==='bad_code'?'股票代碼格式不對，請輸入 4～6 位數字。':m==='busy'?'證交所暫時忙碌，請過一分鐘再試。':'暫時讀不到個股資料，請稍後再試。';
   $('symMsg').textContent=t;if(first){selectSym('TAIEX',true)}}}
 async function load(){if(busy)return;busy=true;$('upd').disabled=true;autoLabel();
  try{if(sym.code==='TAIEX')await loadIndex();else await loadStock(sym.code,false)}finally{busy=false;$('upd').disabled=false;autoLabel()}}
@@ -477,6 +508,109 @@ let q0='';try{q0=(new URLSearchParams(location.search).get('code')||'').toUpperC
 if(q0&&q0!=='TAIEX'&&/^\d{4,6}[A-Z]?$/.test(q0)){$('code').value=q0;selectSym(q0);loadIndex()}
 else{const li=loadLocal('TAIEX');if(li){hist2=li.rows;intra=li.intra;rebuild();setStatus('',staleMsg(li.t))}
  busy=true;$('upd').disabled=true;loadIndex().finally(()=>{busy=false;$('upd').disabled=false;lastOk=Date.now();autoLabel()})}
+
+/* ===== 投資簡訊卡片與匯出 ===== */
+const NEXT={'落底':'1高','1高':'2低','2低':'3高','3高':'4低','4低':'5高','5高':'a低','a低':'b高','b高':'c低','c低':'1高'};
+const nf=v=>v==null||!isFinite(v)?'—':String(Math.round(v*100)/100);
+const ar=(arr,i)=>arr[i]==null||arr[i-1]==null?'':(arr[i]>=arr[i-1]?'↑':'↓');
+const TFL={d:'日',w:'周',m:'月'};
+function waveStr(a){return a.W.slice(-3).map(w=>w.lab+nf(w.v)).join('、')||'轉折不足'}
+function refHigh(a,w){const k=a.W.indexOf(w);const R=a.rows;
+ if(['c低','落底','a低'].includes(w.lab)){let h=-Infinity;for(let i=w.i;i<R.length;i++)h=Math.max(h,R[i][2]);return h}
+ const prev=a.W.slice(0,k).reverse().find(x=>x.t==='H');return prev?prev.v:E.refs(a).ph?.v}
+function lineFor(a,tf){const w=a.cur;if(!w)return `${TFL[tf]}線波段尚未成形`;const c=a.last[4],T=TFL[tf];
+ if(w.t==='L'){const rh=refHigh(a,w);const nx=['c低','落底'].includes(w.lab)?'新波段走勢':w.lab==='a低'?'b高反彈':NEXT[w.lab];
+  if(c<w.v)return `見${T}${w.lab}${nf(w.v)}已跌破，防續探低，待止跌再低接`;
+  return `見${T}${tf==='d'?'':'回測'}${w.lab}${nf(w.v)}，止跌低接過${nf(rh)}，見${nx}機會，未過，防破${nf(w.v)}續修正`}
+ const nl=NEXT[w.lab]||'回檔';const guard=tf==='d'?a.l9:(E.refs(a).pl?.v);
+ return `見${T}${w.lab}${nf(w.v)}，有續過高機會，跌破${nf(guard)}，見${nl}修正風險`}
+function weekLine(a){const w=a.cur;if(!w)return '看周回測：波段尚未成形';const c=a.last[4];
+ if(w.t==='L'){const rh=refHigh(a,w);return c<w.v?`看周回測：已破${nf(w.v)}，防續探低，待止跌再低接`:`看周回測：${nf(w.v)}未破，逢回低接過${nf(rh)}，過高見新波段走勢機會，未過，防破${nf(w.v)}續修正`}
+ const pl=E.refs(a).pl;return `看周${w.lab}${nf(w.v)}：有續過高機會，回檔守${nf(pl?.v)}，跌破防修正`}
+function maRow(a,tf,ns){const n=a.rows.length-1,T=TFL[tf];return ns.map(k=>`${k}${T}線 ${nf(a.ind.ma[k][n])}${ar(a.ind.ma[k],n)}`).join('、')}
+function startOf(rows,tf){const last=rows.at(-1)[0];const key=d=>{if(tf==='m')return d.slice(0,7);const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-((t.getUTCDay()+6)%7));return t.toISOString().slice(0,10)};
+ const k=key(last);return rows.find(r=>key(r[0])===k)[0]}
+function industryOf(code){try{return localStorage.getItem('wave-ind-'+code)||''}catch(e){return ''}}
+function buildCard(code,name,rows){
+ const D=E.analyze(E.resample(rows,'d'),'d'),W=E.analyze(E.resample(rows,'w'),'w'),M=E.analyze(E.resample(rows,'m'),'m');
+ const R=D.rows,n=R.length-1,[dt,o,h,l,c]=R[n],p=R[n-1],avg=rows[rows.length-1][5];
+ const ch=c-p[4],rng=h-l,vol=Math.floor(rng/c*10000)/100;const nm=code+name;
+ const sm=(a,tf)=>{const i=a.rows.length-1,md=a.ind.mid[i];if(md==null)return `${TFL[tf]}　SM22 資料不足`;return `${TFL[tf]}　SM22${ar(a.ind.mid,i)}${nf(md)}${a.last[4]>md?'上走高':'下有壓'}`};
+ const bb=(a,tf)=>{const i=a.rows.length-1;if(a.ind.up[i]==null)return `${TFL[tf]}布林通道 資料不足`;return `${TFL[tf]}上軌2${ar(a.ind.up,i)}${nf(a.ind.up[i])}　下軌2${ar(a.ind.dn,i)}${nf(a.ind.dn[i])}`};
+ const kd=(a,tf)=>{const i=a.rows.length-1,K=a.ind.K[i],Dd=a.ind.D[i],J=a.ind.J[i];return `${TFL[tf]} K${Math.round(K)} D${Math.round(Dd)}${K>=Dd?'交叉向上':'交叉向下'} J${Math.round(J)}${ar(a.ind.J,i)}`};
+ const wb=W.rows.at(-1),mb=M.rows.at(-1);
+ const wk=startOf(R,'w'),mk=startOf(R,'m');
+ return [
+  {cells:[[nm,1,'blue'],[dt.replace(/-/g,'/'),1,''],[`開${nf(o)} 高${nf(h)} 低${nf(l)} 收${nf(c)}`,1,''],[`${ch>=0?'▲':'▼'} ${Math.abs(ch).toFixed(2)}`,1,ch>=0?'red':'blue']]},
+  {cells:[['日：',1,'lab'],[waveStr(D),3,'big']]},
+  {cells:[['周：',1,'lab'],[waveStr(W),3,'big']]},
+  {cells:[['月：',1,'lab'],[waveStr(M),3,'big']]},
+  {cells:[[`高 ${nf(h)} ${h>p[2]?'高':'低'}前高、`,2,'blue'],[`低 ${nf(l)} ${l<p[3]?'低':'高'}前低、`,1,'blue'],[`收 ${nf(c)} ${c>p[4]?'高':'低'}前收`,1,'blue']]},
+  {cells:[[`高低差 ${nf(rng)}　波動度 ${vol.toFixed(2)}%`,2,'sm blue'],[vol>=4?'波動高，高低價差操作':'波動低，逢低分批存股波段價差操作',1,'sm'],[avg?`${c>=avg?'收高均價->追價獲利':'收低均價->追價短套'}　均價 ${nf(avg)}`:'均價 —',1,'sm']]},
+  {cells:[[maRow(D,'d',[5,10]),2,'yel'],[maRow(W,'w',[5,10]),1,'yel'],[maRow(M,'m',[5,10]),1,'yel']]},
+  {cells:[[maRow(D,'d',[20,60]),2,'yel'],[maRow(W,'w',[20,60]),1,'yel'],[maRow(M,'m',[20,60]),1,'yel']]},
+  {cells:[[maRow(D,'d',[120,240]),2,'yel'],[maRow(W,'w',[120,240]),1,'yel'],[maRow(M,'m',[120,240]),1,'yel']]},
+  {cells:[[sm(D,'d'),2,'blue'],[sm(W,'w'),1,'blue'],[sm(M,'m'),1,'blue']]},
+  {cells:[[bb(D,'d'),2,'note'],[bb(W,'w'),1,'note'],[bb(M,'m'),1,'note']]},
+  {cells:[[kd(D,'d'),2,'blue'],[kd(W,'w'),1,'blue'],[kd(M,'m'),1,'blue']]},
+  {cells:[[`${nm}　盤勢分析及操作策略：　　${industryOf(code)}`,4,'ttl']]},
+  {cells:[[weekLine(W),4,'yel']]},
+  {cells:[[lineFor(D,'d'),4,'cya red']]},
+  {cells:[[lineFor(W,'w'),4,'cya red']]},
+  {cells:[[lineFor(M,'m'),4,'cya red']]},
+  {cells:[[`逢回${c>=500?'零股':''}低接存股操作，分批低接高賣，逢月5高，防見高回測修正`,4,'cya blue']]},
+  {cells:[[wk.replace(/-/g,'/'),1,''],[`周：開 ${nf(wb[1])}　高${nf(wb[2])}　低${nf(wb[3])}`,3,'blue']]},
+  {cells:[[mk.replace(/-/g,'/'),1,''],[`月：開 ${nf(mb[1])}　高${nf(mb[2])}　低${nf(mb[3])}`,3,'blue']]},
+  {cells:[['上升波段(多頭走勢)：上漲推動波 1, 3, 5 (高賣)與回檔整理修正波 2, 4(低接)',4,'note blue']]},
+  {cells:[['下降波段(空頭走勢)：a初跌、b反彈、c破低落底止跌(靜待止跌低接)',4,'note blue']]},
+  {cells:[['所提供資料僅供參考，請謹慎評估風險，自負投資盈虧之責。',4,'note']]}
+ ]}
+const esc=t=>String(t).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function cardHTML(rows){return `<div class="ex-scroll"><table class="card-x"><colgroup><col style="width:13%"><col style="width:20%"><col style="width:33.5%"><col style="width:33.5%"></colgroup>${rows.map(r=>`<tr>${r.cells.map(([t,span,cls])=>`<td colspan="${span}" class="${cls}" contenteditable="true">${esc(t)}</td>`).join('')}</tr>`).join('')}</table></div>`}
+let exCards=[];
+async function makeCards(codes){const out=[];
+ for(const code of codes){$('exMsg').textContent=`產生 ${code} 中…（${out.length+1}/${codes.length}）`;
+  try{let rows,name;
+   if(code==='TAIEX'){rows=daily.filter(r=>!(intraBar&&sym.code==='TAIEX'&&r===daily.at(-1)));name='加權指數'}
+   else if(stock&&sym.code===code){rows=stock.rows;name=stock.name}
+   else{const j=await getApi(code);rows=j.rows;name=j.name}
+   if(!rows||rows.length<60)throw new Error('short');
+   out.push({code,name,rows:buildCard(code,name,rows)})}
+  catch(e){out.push({code,error:e.message==='busy'?'證交所暫時忙碌，稍後再試':e.message==='no_api'?'資料服務未啟用':'查不到資料或資料不足'})}}
+ return out}
+function renderCards2(){$('exOut').innerHTML=exCards.map(c=>c.error?`<p class="mu">${esc(c.code)}：${esc(c.error)}</p>`:cardHTML(c.rows)).join('');
+ const ok=exCards.some(c=>!c.error);$('exXlsx').disabled=!ok;$('exCopy').disabled=!ok}
+/* 預覽中改過的文字，以畫面上的為準 */
+function readEdited(){const tables=[...document.querySelectorAll('#exOut table.card-x')];let k=0;
+ return exCards.filter(c=>!c.error).map(c=>{const tb=tables[k++];const trs=tb?[...tb.rows]:[];
+  return {...c,rows:c.rows.map((r,i)=>({cells:r.cells.map((cell,j)=>{const td=trs[i]?.cells[j];return [td?td.innerText.trim():cell[0],cell[1],cell[2]]})}))}})}
+$('exForm').addEventListener('submit',async e=>{e.preventDefault();
+ const codes=[...new Set(($('exCodes').value||sym.code).toUpperCase().split(/[\s,，、]+/).filter(Boolean))];
+ const bad=codes.filter(c=>c!=='TAIEX'&&!/^\d{4,6}[A-Z]?$/.test(c));if(bad.length){$('exMsg').textContent=`代碼格式不對：${bad.join('、')}`;return}
+ if(codes.length>10){$('exMsg').textContent='一次最多 10 檔。';return}
+ $('exXlsx').disabled=true;$('exCopy').disabled=true;exCards=await makeCards(codes);renderCards2();
+ $('exMsg').textContent=`完成 ${exCards.filter(c=>!c.error).length} 檔。點表格裡的文字可以直接修改，改好再下載。`});
+$('exCopy').addEventListener('click',async()=>{const txt=readEdited().map(c=>c.rows.map(r=>r.cells.map(x=>x[0]).join('\t')).join('\n')).join('\n\n');
+ try{await navigator.clipboard.writeText(txt);$('exMsg').textContent='已複製，可以貼到 Excel、LINE 或記事本。'}catch(e){$('exMsg').textContent='瀏覽器不允許自動複製，請直接選取表格文字複製。'}});
+let xlsxP=null;
+function loadXlsx(){if(window.XLSX)return Promise.resolve();if(!xlsxP)xlsxP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});return xlsxP}
+$('exXlsx').addEventListener('click',async()=>{$('exMsg').textContent='準備 Excel 中…';
+ try{await loadXlsx()}catch(e){$('exMsg').textContent='Excel 元件載入失敗，請檢查網路後再試。';return}
+ const cards=readEdited();const aoa=[],merges=[],styles=[];
+ const ST={blue:{font:{color:{rgb:'1D3FBF'}}},red:{font:{color:{rgb:'D7002A'}}},big:{font:{sz:16,color:{rgb:'D7002A'}}},lab:{font:{sz:14,color:{rgb:'1D3FBF'}},alignment:{horizontal:'right'}},yel:{fill:{fgColor:{rgb:'FFF7B0'}},font:{sz:10}},cya:{fill:{fgColor:{rgb:'D9F7FF'}}},ttl:{fill:{fgColor:{rgb:'D9F7FF'}},font:{sz:14,color:{rgb:'1D3FBF'}}},sm:{font:{sz:10}},note:{font:{sz:10}}};
+ const border={top:{style:'thin'},bottom:{style:'thin'},left:{style:'thin'},right:{style:'thin'}};
+ cards.forEach(card=>{card.rows.forEach(r=>{const row=[],st=[];let col=0;const ri=aoa.length;
+   r.cells.forEach(([t,span,cls])=>{const s={font:{name:'微軟正黑體',sz:11},alignment:{vertical:'center',wrapText:true},border};
+    cls.split(' ').filter(Boolean).forEach(k=>{const x=ST[k];if(!x)return;if(x.font)s.font={...s.font,...x.font};if(x.fill)s.fill=x.fill;if(x.alignment)s.alignment={...s.alignment,...x.alignment}});
+    row[col]=t;st[col]=s;for(let q=1;q<span;q++){row[col+q]='';st[col+q]={border}}
+    if(span>1)merges.push({s:{r:ri,c:col},e:{r:ri,c:col+span-1}});col+=span});
+   aoa.push(row);styles.push(st)});aoa.push([]);styles.push([])});
+ const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!merges']=merges;ws['!cols']=[{wch:12},{wch:20},{wch:34},{wch:34}];
+ ws['!rows']=aoa.map(r=>({hpt:r.length?24:10}));
+ styles.forEach((st,ri)=>st.forEach((s,ci)=>{const a=XLSX.utils.encode_cell({r:ri,c:ci});if(!ws[a])ws[a]={t:'s',v:''};ws[a].s=s}));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'投資簡訊');
+ const day=(cards[0].rows[0].cells[1][0]||'').replace(/\//g,'');
+ XLSX.writeFile(wb,`投資簡訊_${cards.map(c=>c.code).join('_')}_${day}.xlsx`);$('exMsg').textContent='已下載。用 Excel、Numbers 或 Google 試算表打開都能再修改。'});
 }
 </script>
 </body>

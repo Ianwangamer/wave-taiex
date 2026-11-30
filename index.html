@@ -98,6 +98,14 @@ html{scroll-padding-top:72px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{min-height:36px;font-size:14px;padding:0 12px;border-color:var(--line)}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ldp{stroke-dasharray:100;stroke-dashoffset:100;animation:ldraw 2.8s ease-in-out infinite}
+.ldl{opacity:0;animation:lfade 2.8s ease-in-out infinite}
+.ldt{animation:lpulse 1.4s ease-in-out infinite}
+.dot.wait{animation:lpulse 1.2s ease-in-out infinite;background:var(--mute)}
+@keyframes ldraw{0%{stroke-dashoffset:100;opacity:1}65%{stroke-dashoffset:0;opacity:1}88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes lfade{0%,8%{opacity:0}20%,88%{opacity:1}100%{opacity:0}}
+@keyframes lpulse{0%,100%{opacity:.35}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.ldp{animation:none;stroke-dashoffset:0}.ldl{animation:none;opacity:1}.ldt,.dot.wait{animation:none;opacity:1}}
 footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 @media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr))}.concept{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.two,.grid3{grid-template-columns:minmax(0,1fr)}.quote{grid-template-columns:minmax(0,1fr)}.fig{min-height:340px}}
@@ -325,7 +333,16 @@ function renderRecent(){const a=A.d,R=a.rows,n=R.length;const piv=new Map(a.P.ma
 
 /* main chart */
 const svg=$('chart');
-function drawChart(){const a=A[tf];if(!a)return;const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+function drawLoading(el,mini){const W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;const ink=css('--ink'),up=css('--up'),dn=css('--dn'),mute=css('--mute');
+ if(mini){el.innerHTML=`<text class="ldt" x="${W/2}" y="${H/2}" text-anchor="middle" font-size="15" fill="${mute}" style="stroke:none">讀取中…</text>`;return}
+ const Y=[.82,.5,.64,.22,.4,.1,.44,.3,.72],L=E.LAB,x0=W*.1,x1=W*.9,top=H*.16,h=H*.56;
+ const P=Y.map((y,i)=>[x0+i*(x1-x0)/(Y.length-1),top+y*h]);
+ let g=`<path class="ldp" pathLength="100" d="M${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L')}" fill="none" stroke="${ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+ P.forEach((p,i)=>{const hi=i>0&&Y[i]<Y[i-1],col=i<=5?up:dn,d=(0.25+i*0.2).toFixed(2);
+  g+=`<g class="ldl" style="animation-delay:${d}s"><circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="${col}"/><text x="${p[0]}" y="${hi?p[1]-12:p[1]+22}" text-anchor="middle" font-size="${W<520?12:14}" font-weight="800" fill="${ink}">${L[i]}</text></g>`});
+ g+=`<text class="ldt" x="${W/2}" y="${H-24}" text-anchor="middle" font-size="15" fill="${mute}" style="stroke:none">正在數波浪，讀取最新資料中…</text>`;
+ el.innerHTML=g}
+function drawChart(){const a=A[tf];if(!a){drawLoading(svg,false);return}const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
  const R=a.rows,n=R.length,cnt=Math.min(SHOW[tf],n),s0=n-cnt,ind=a.ind;
  const ml=8,mr=W<520?52:68,mt=26,mb=26,pw=W-ml-mr,ph=H-mt-mb,step=pw/cnt,bw=Math.max(1,Math.min(10,step*.65));
  let lo=Infinity,hi=-Infinity;for(let i=s0;i<n;i++){lo=Math.min(lo,R[i][3],ind.dn[i]??Infinity);hi=Math.max(hi,R[i][2],ind.up[i]??-Infinity)}
@@ -350,7 +367,7 @@ function drawChart(){const a=A[tf];if(!a)return;const W=svg.clientWidth,H=svg.cl
 const roC=new ResizeObserver(drawChart);roC.observe(svg);
 
 const kd=$('kd');
-function drawKD(){const a=A[tf];if(!a)return;const W=kd.clientWidth,H=kd.clientHeight;if(!W||!H)return;const R=a.rows,n=R.length,cnt=Math.min(SHOW[tf],n),s0=n-cnt,ind=a.ind;
+function drawKD(){const a=A[tf];if(!a){drawLoading(kd,true);return}const W=kd.clientWidth,H=kd.clientHeight;if(!W||!H)return;const R=a.rows,n=R.length,cnt=Math.min(SHOW[tf],n),s0=n-cnt,ind=a.ind;
  const ml=8,mr=40,pw=W-ml-mr,h1=(H-30)*.58,t2=h1+22,h2=H-t2-8,step=pw/cnt;const X=i=>ml+(i-s0+.5)*step,Y1=v=>8+(100-v)/100*(h1-8);
  const up=css('--up'),dn=css('--dn'),ink=css('--ink'),mute=css('--mute'),line=css('--line');let s='';
  for(const g of [20,50,80]){s+=`<line x1="${ml}" x2="${ml+pw}" y1="${Y1(g)}" y2="${Y1(g)}" stroke="${line}"/><text x="${W-4}" y="${Y1(g)+4}" text-anchor="end" font-size="12" fill="${mute}">${g}</text>`}
@@ -369,7 +386,7 @@ function renderLoading(){A={};const L='讀取中…';
  $('chain').innerHTML='<span>'+L+'</span>';$('waveNote').textContent='';$('levels').innerHTML='';$('meter').innerHTML='';$('voteTxt').textContent=L;$('voteTxt').className='';
  $('tfCards').innerHTML=['月線','週線','日線'].map(n=>`<div class="card"><h3>${n}</h3><p class="mu">${L}</p></div>`).join('');$('tfHead').textContent='三個週期對照';
  $('votes').tBodies[0].innerHTML=`<tr><td colspan="3" class="mu">${L}</td></tr>`;$('recent').tBodies[0].innerHTML=`<tr><td colspan="7" class="mu">${L}</td></tr>`;
- for(const id of ['chart','kd']){const g=$(id);g.innerHTML=`<text x="50%" y="50%" text-anchor="middle" font-size="16" fill="${css('--mute')}" style="stroke:none">讀取中…</text>`}}
+ drawLoading($('chart'),false);drawLoading($('kd'),true);$('dot').className='dot wait'}
 function renderAll(){compute();renderQuote();renderSide();renderCards();renderVotes();renderRecent();drawChart();drawKD()}
 function renderTf(){renderSide();renderVotes();drawChart();drawKD()}
 document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',()=>{tf=b.dataset.tf;document.querySelectorAll('[data-tf]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderTf()}));

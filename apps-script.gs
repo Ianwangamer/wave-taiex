@@ -58,35 +58,48 @@ function getSymbol(code) {
   const hot = cache.get('sym:' + code);
   if (hot) return JSON.parse(hot);
 
-  const now = new Date();
-  const thisMonth = Utilities.formatDate(now, TZ, 'yyyyMM');
-  const store = cacheSheet();
-  const stored = readStore(store, code);
-  let rows = [], name = code === 'TAIEX' ? '加權指數' : '', fetched = 0;
+  // 同一時間只讓一個請求去抓證交所，避免被擋
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(60000)) throw new Error('busy');
+  try {
+    const again = cache.get('sym:' + code);
+    if (again) return JSON.parse(again);
 
-  for (let k = MONTHS - 1; k >= 0; k--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
-    const ym = Utilities.formatDate(d, TZ, 'yyyyMM');
-    let month = ym !== thisMonth ? stored[ym] : null;
-    if (!month) {
-      if (fetched > 0) Utilities.sleep(1500); // 證交所會擋太密集的請求
-      month = fetchMonth(code, ym);
-      fetched++;
-      if (month && ym !== thisMonth && month.rows.length) writeStore(store, code, ym, month);
+    const now = new Date();
+    const thisMonth = Utilities.formatDate(now, TZ, 'yyyyMM');
+    const store = cacheSheet();
+    const stored = readStore(store, code);
+    let rows = [], name = code === 'TAIEX' ? '加權指數' : '', fetched = 0;
+    const missing = [];
+
+    for (let k = MONTHS - 1; k >= 0; k--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+      const ym = Utilities.formatDate(d, TZ, 'yyyyMM');
+      let month = ym !== thisMonth ? stored[ym] : null;
+      if (!month) {
+        for (let t = 0; t < 3 && !month; t++) {
+          if (fetched > 0 || t > 0) Utilities.sleep(t ? 4000 * t : 1500); // 證交所會擋太密集的請求
+          month = fetchMonth(code, ym);
+          fetched++;
+        }
+        if (month && ym !== thisMonth && month.rows.length) writeStore(store, code, ym, month);
+      }
+      if (month) {
+        rows = rows.concat(month.rows);
+        if (month.name) name = month.name;
+      } else missing.push(ym);
     }
-    if (month) {
-      rows = rows.concat(month.rows);
-      if (month.name) name = month.name;
-    }
+    if (!rows.length) throw new Error(missing.length ? 'busy' : 'no_data');
+
+    const out = {
+      ok: true, code: code, name: name, market: 'tse', rows: rows, missing: missing,
+      intra: fetchIntra(code), fetched: Utilities.formatDate(now, TZ, "yyyy-MM-dd'T'HH:mm:ssXXX")
+    };
+    if (!missing.length) cache.put('sym:' + code, JSON.stringify(out), 300); // 5 分鐘
+    return out;
+  } finally {
+    lock.releaseLock();
   }
-  if (!rows.length) throw new Error('no_data');
-
-  const out = {
-    ok: true, code: code, name: name, market: 'tse', rows: rows,
-    intra: fetchIntra(code), fetched: Utilities.formatDate(now, TZ, "yyyy-MM-dd'T'HH:mm:ssXXX")
-  };
-  cache.put('sym:' + code, JSON.stringify(out), 300); // 5 分鐘
-  return out;
 }
 
 /** 一個月的日資料：[[yyyy-mm-dd, 開, 高, 低, 收], ...] */
@@ -152,6 +165,7 @@ function readStore(sh, code) {
   return out;
 }
 function writeStore(sh, code, ym, month) {
+  if (readStore(sh, code)[String(ym)]) return;
   sh.appendRow(['s:' + code, String(ym), JSON.stringify(month)]);
 }
 

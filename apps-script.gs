@@ -92,7 +92,7 @@ function getSymbol(code, force) {
 
   // 同一時間只讓一個請求去抓證交所，避免被擋
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(60000)) throw new Error('busy');
+  if (!lock.tryLock(20000)) throw new Error('busy');
   try {
     const again = force ? null : cache.get('sym:' + code);
     if (again) return JSON.parse(again);
@@ -103,18 +103,21 @@ function getSymbol(code, force) {
     const stored = readStore(store, code);
     let rows = [], name = code === 'TAIEX' ? '加權指數' : '', fetched = 0;
     const missing = [];
+    let fails = 0;
 
     for (let k = MONTHS - 1; k >= 0; k--) {
       const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
       const ym = Utilities.formatDate(d, TZ, 'yyyyMM');
       let month = ym !== thisMonth ? stored[ym] : null;
+      if (!month && fails >= 2) { missing.push(ym); continue; } // 證交所連續失敗就先停，下次再補
       if (!month) {
-        for (let t = 0; t < 3 && !month; t++) {
-          if (fetched > 0 || t > 0) Utilities.sleep(t ? 4000 * t : 1500); // 證交所會擋太密集的請求
+        for (let t = 0; t < 2 && !month; t++) {
+          if (fetched > 0 || t > 0) Utilities.sleep(t ? 3000 : 1500); // 證交所會擋太密集的請求
           month = fetchMonth(code, ym);
           fetched++;
         }
         if (month && ym !== thisMonth && month.rows.length) writeStore(store, code, ym, month);
+        fails = month ? 0 : fails + 1;
       }
       if (month) {
         rows = rows.concat(month.rows);

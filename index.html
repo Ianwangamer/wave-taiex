@@ -92,6 +92,12 @@ html{scroll-padding-top:72px}
 .about h3{margin-top:10px}
 .ft{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px}
 @media(max-width:700px){.about,.ft{grid-template-columns:minmax(0,1fr)}.navl a{padding:10px 6px;font-size:14px}}
+.sym{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:14px}
+.sym input{font:16px "Archivo","Noto Sans TC",sans-serif;height:44px;width:9em;padding:0 12px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink)}
+.sym input:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;font-size:14px;padding:0 12px;border-color:var(--line)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 @media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr))}.concept{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.two,.grid3{grid-template-columns:minmax(0,1fr)}.quote{grid-template-columns:minmax(0,1fr)}.fig{min-height:340px}}
@@ -103,7 +109,20 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 
 <header class="band top" id="top">
 <div class="wrap">
-  <h1>台股加權指數，今天走到第幾波</h1>
+  <h1 id="h1">台股加權指數，今天走到第幾波</h1>
+  <form class="sym" id="symForm" autocomplete="off">
+    <label for="code" class="mu">股票代碼</label>
+    <input id="code" name="code" inputmode="text" maxlength="7" placeholder="例如 2330" aria-describedby="symMsg">
+    <button type="submit">查詢</button>
+    <div class="chips" role="group" aria-label="快速選擇">
+      <button type="button" class="chip" data-code="TAIEX">加權指數</button>
+      <button type="button" class="chip" data-code="2330">2330 台積電</button>
+      <button type="button" class="chip" data-code="2317">2317 鴻海</button>
+      <button type="button" class="chip" data-code="2454">2454 聯發科</button>
+      <button type="button" class="chip" data-code="0050">0050 元大台灣50</button>
+    </div>
+    <p class="mu" id="symMsg" style="font-size:14px;margin:0;flex-basis:100%"></p>
+  </form>
   <div class="status" aria-live="polite">
     <span class="dot" id="dot"></span><span id="stTxt">載入中…</span>
     <button class="sm" id="upd">重新整理</button>
@@ -229,7 +248,8 @@ function countWaves(P){if(!P.length)return [];const win=P.slice(-9);let s=-1,mv=
   const j=W.length;if(j>=LAB.length){W=[{...W.at(-1),lab:LAB[0]}];}
   const k=W.length;if(LAB[k]==='3高'&&p.v<=W[1].v){skipL=true;W[2].note='整理中';continue}
   W.push({...p,lab:LAB[k]})}
- if(W.length>=5&&W[4].v<W[1].v)W[4].note='跌入 1 高區，數浪存疑';
+ /* 4低 跌進 1高 範圍違反波浪規則：改判前一個高點已是 5高，這個低點是 a低（1～2 波併在第一段） */
+ if(W.length>=5&&W[4].v<W[1].v){const SEQ=['落底','3高','4低','5高','a低','b高','c低'];W=W.slice(0,SEQ.length).map((w,j)=>({...w,lab:SEQ[j],note:j===1?'含 1～2 波':undefined}))}
  return W}
 function hiLo(P){const hs=P.filter(p=>p.t==='H'&&!p.open),ls=P.filter(p=>p.t==='L'&&!p.open);const h=hs.slice(-2),l=ls.slice(-2);
  const hu=h.length===2?h[1].v>h[0].v:null,lu=l.length===2?l[1].v>l[0].v:null;return {h,l,hu,lu,lastH:hs.at(-1),lastL:ls.at(-1)}}
@@ -246,10 +266,12 @@ function analyze(rows,tf){const pct={d:.05,w:.08,m:.13}[tf];const ind=indicators
  const cur=W.at(-1);
  return {tf,rows,ind,P,W,hl,votes,score,cur,h9,l9,last:rows[n],prev:rows[n-1]}}
 function f2(x){return x==null||!isFinite(x)?'—':x.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2})}
-function summary(A){const {cur,score,last,P,rows}=A;const c=last[4],n=rows.length-1;const ph=refs(A).ph,pl=refs(A).pl;let s='';
- const pos=cur?`目前在${cur.lab==='落底'?'落底後的第 1 波':cur.open?`「${cur.lab}」進行中`:`「${cur.lab}」之後`}`:'波段尚未成形';
- s+=pos+'。';
- if(ph&&pl){const gap=ph.v-c;s+=c>ph.v?`已過前高 ${f2(ph.v)}，關注續創高走高機會；回跌破前高，防假突破。`:`距前高 ${f2(ph.v)} 還差 ${f2(gap)} 點，關注過高續走高機會；未過，防回測前低 ${f2(pl.v)}。`}
+function summary(A){const {cur,score,last}=A;const c=last[4];const {ph,pl}=refs(A);let s='';
+ if(cur&&cur.open&&cur.t==='L'&&cur.lab!=='落底'){
+  s+=`目前在「${cur.lab}」回測中，低點 ${f2(cur.v)}。守住 ${f2(cur.v)} 不破，有機會展開反彈${ph?`，上方關注前高 ${f2(ph.v)}`:''}；跌破則防續探低。`}
+ else{
+  s+=(cur?`目前在${cur.lab==='落底'?'落底後的第 1 波':cur.open?`「${cur.lab}」進行中`:`「${cur.lab}」之後`}`:'波段尚未成形')+'。';
+  if(ph&&pl){s+=c>ph.v?`已過前高 ${f2(ph.v)}，關注續創高走高機會；回跌破前高，防假突破。`:`距前高 ${f2(ph.v)} 還差 ${f2(ph.v-c)} 點，關注過高續走高機會；未過，防回測前低 ${f2(pl.v)}。`}}
  s+=score>=2?'指標多方占優。':score<=-2?'指標空方占優，宜保守。':'指標多空拉鋸。';return s}
 function refs(A){const n=A.rows.length-1;const hs=A.P.filter(p=>p.t==='H'&&p.i<n),ls=A.P.filter(p=>p.t==='L'&&p.i<n);return {ph:hs.at(-1),pl:ls.at(-1)}}
 return {refs,parseRoc,fromSheet,merge,resample,indicators,zigzag,countWaves,analyze,summary,f2,LAB};
@@ -266,14 +288,14 @@ const $=id=>document.getElementById(id);
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const f2=E.f2,f0=x=>x==null||!isFinite(x)?'—':Math.round(x).toLocaleString('zh-TW');
 const TFN={d:'日線',w:'週線',m:'月線'},SHOW={d:120,w:90,m:60};
-let daily=HIST.slice(),A={},tf='d',liveCount=0;
+let daily=HIST.slice(),A={},tf='d',liveCount=0,sym={code:'TAIEX',name:'加權指數'};
 
 function compute(){for(const k of ['d','w','m'])A[k]=E.analyze(E.resample(daily,k),k)}
 
 function setStatus(kind,text){$('dot').className='dot'+(kind==='live'?' live':kind==='warn'?' warn':'');$('stTxt').textContent=text}
 
-function renderQuote(){const a=A.d,l=a.last,p=a.prev;const base=intraBar&&isFinite(intra?.y)?intra.y:p[4],ch=l[4]-base;
- $('qDate').textContent=`加權指數 · ${l[0].replace(/-/g,'/')} ${intraBar?'盤中 '+intra.t+'（收盤前為暫定值）':'收盤'}`;
+function renderQuote(){const a=A.d,l=a.last,p=a.prev;const IT=sym.code==='TAIEX'?intra:stock?.intra;const base=intraBar&&isFinite(IT?.y)?IT.y:p[4],ch=l[4]-base;
+ $('qDate').textContent=`${sym.name} · ${l[0].replace(/-/g,'/')} ${intraBar?'盤中 '+IT.t+'（收盤前為暫定值）':'收盤'}`;
  $('qPrice').textContent=f2(l[4]);
  const c=$('qChg');c.textContent=`${ch>=0?'▲':'▼'} ${f2(Math.abs(ch))}（${(ch/base*100).toFixed(2)}%）`;c.className='chg '+(ch>=0?'up':'dn');
  $('finding').textContent=(intraBar?'盤中暫定：':'')+'日線'+E.summary(a)}
@@ -350,7 +372,9 @@ new MutationObserver(()=>{drawChart();drawKD()}).observe(document.documentElemen
 const CONFIG={
  sheetId:'1yWIxm_tGZpRmvPMM1BwasJVJbYYhhU0OObROxxawSPc',
  /* 若改用「發布到網路」的 CSV 網址，填在這兩格即可（留空則用下方的 gviz 網址） */
- histCsv:'',intraCsv:''
+ histCsv:'',intraCsv:'',
+ /* 個股資料服務：部署 apps-script.gs 的網頁應用程式後，把網址貼在這裡 */
+ api:''
 };
 const gviz=(sheet,range)=>`https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(sheet)}&range=${range}`;
 const URLS={hist:CONFIG.histCsv||gviz('大盤日資料','A1:E600'),intra:CONFIG.intraCsv||gviz('盤中','B2:B9')};
@@ -361,22 +385,45 @@ function csv(text){const rows=[];let row=[],f='',q=false;for(let i=0;i<text.leng
  else if(ch==='"')q=true;else if(ch===','){row.push(f);f=''}else if(ch==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(ch!=='\r')f+=ch}
  if(f||row.length){row.push(f);rows.push(row)}return rows}
 async function getCsv(url){const r=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);const t=await r.text();if(/^\s*</.test(t))throw new Error('not csv');return csv(t)}
-function rebuild(){daily=E.merge(HIST,hist2);intraBar=false;
- if(intra&&intra.date>daily.at(-1)[0]){daily.push([intra.date,intra.o,intra.h,intra.l,intra.z]);intraBar=true}
+let stock=null;
+function rebuild(){intraBar=false;
+ if(sym.code==='TAIEX'){daily=E.merge(HIST,hist2);if(intra&&intra.date>daily.at(-1)[0]){daily.push([intra.date,intra.o,intra.h,intra.l,intra.z]);intraBar=true}}
+ else{daily=stock.rows.slice();const it=stock.intra;if(it&&it.date>daily.at(-1)[0]){daily.push([it.date,it.o,it.h,it.l,it.z]);intraBar=true}}
  renderAll()}
 function parseIntra(vals){const g=i=>String(vals[i]?.[0]??'').trim();const d=g(0).replace(/\D/g,'');if(!/^\d{8}$/.test(d))return null;const n=i=>{const x=parseFloat(g(i).replace(/,/g,''));return isFinite(x)&&x>0?x:NaN};
  const r={date:`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}`,t:g(1).replace(/[^0-9:]/g,'').slice(0,5),o:n(2),h:n(3),l:n(4),z:n(5),y:n(6)};
  return [r.o,r.h,r.l,r.z].every(isFinite)?r:null}
 const fmtT=d=>d.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
-async function load(){if(busy)return;busy=true;$('upd').disabled=true;autoLabel();
- const [h,i]=await Promise.allSettled([getCsv(URLS.hist),getCsv(URLS.intra)]);
- let msg='';
+async function getApi(code){if(!CONFIG.api)throw new Error('no_api');const r=await fetch(`${CONFIG.api}?code=${encodeURIComponent(code)}&t=${Date.now()}`,{cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j||!j.ok)throw new Error(j?.error||'bad');
+ const rows=(j.rows||[]).filter(x=>Array.isArray(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&x.slice(1,5).every(v=>typeof v==='number'&&v>0)).map(x=>x.slice(0,5)).sort((a,b)=>a[0]<b[0]?-1:1);
+ const it=j.intra;const intraOk=it&&/^\d{4}-\d{2}-\d{2}$/.test(it.date)&&['o','h','l','z'].every(k=>typeof it[k]==='number'&&it[k]>0)?{date:it.date,t:String(it.t||'').replace(/[^0-9:]/g,'').slice(0,5),o:it.o,h:it.h,l:it.l,z:it.z,y:typeof it.y==='number'?it.y:NaN}:null;
+ return {code:String(j.code||code).replace(/[^0-9A-Z]/g,''),name:String(j.name||'').slice(0,20),rows,intra:intraOk}}
+async function loadIndex(){const [h,i]=await Promise.allSettled([getCsv(URLS.hist),getCsv(URLS.intra)]);let msg='';
  if(h.status==='fulfilled'){const live=E.fromSheet(h.value);if(live.length)hist2=live;else msg='資料源暫時沒有內容。'}else msg='暫時讀不到資料源。';
  if(i.status==='fulfilled'){const r=parseIntra(i.value);if(r)intra=r}
+ if(msg&&CONFIG.api){try{const j=await getApi('TAIEX');if(j.rows.length){hist2=j.rows;intra=j.intra||intra;msg=''}}catch(e){}}
+ if(sym.code!=='TAIEX')return;
  rebuild();
- if(hist2.length){lastOk=Date.now();const it=intraBar?`，盤中 ${intra.t}`:'';setStatus(msg?'warn':'live',`${msg}最新資料 ${lastDay()}${it}；${fmtT(new Date())} 讀取`)}
- else setStatus('warn',`${msg}目前顯示內建資料（至 ${lastDay()}）。`);
- busy=false;$('upd').disabled=false;autoLabel()}
+ if(hist2.length){lastOk=Date.now();setStatus(msg?'warn':'live',`${msg}最新資料 ${lastDay()}${intraBar?`，盤中 ${intra.t}`:''}；${fmtT(new Date())} 讀取`)}
+ else setStatus('warn',`${msg}目前顯示內建資料（至 ${lastDay()}）。`)}
+async function loadStock(code,first){try{const j=await getApi(code);if(sym.code!==code)return;
+  if(j.rows.length<30)throw new Error('short');stock=j;sym={code,name:`${code} ${j.name}`.trim()};rebuild();lastOk=Date.now();
+  setStatus('live',`最新資料 ${lastDay()}${intraBar?`，盤中 ${stock.intra.t}`:''}；${fmtT(new Date())} 讀取`);$('symMsg').textContent=''}
+ catch(e){const m=e.message;const t=m==='no_api'?'個股功能還沒啟用：要先部署試算表裡的個股資料服務，網址填進 CONFIG.api。':m==='no_data'||m==='short'?`查不到 ${code} 的資料。目前只支援上市股票與 ETF，上櫃股票之後會加。`:m==='bad_code'?'股票代碼格式不對，請輸入 4～6 位數字。':'暫時讀不到個股資料，請稍後再試。';
+  $('symMsg').textContent=t;if(first){selectSym('TAIEX',true)}}}
+async function load(){if(busy)return;busy=true;$('upd').disabled=true;autoLabel();
+ try{if(sym.code==='TAIEX')await loadIndex();else await loadStock(sym.code,false)}finally{busy=false;$('upd').disabled=false;autoLabel()}}
+function markChips(){document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.code===sym.code))}
+function setTitle(){$('h1').textContent=sym.code==='TAIEX'?'台股加權指數，今天走到第幾波':`${sym.name}，今天走到第幾波`;document.title=sym.code==='TAIEX'?'五波三段看大盤':`${sym.name}｜五波三段看大盤`}
+async function selectSym(code,silent){code=String(code||'').trim().toUpperCase();
+ if(code!=='TAIEX'&&!/^\d{4,6}[A-Z]?$/.test(code)){$('symMsg').textContent='股票代碼格式不對，請輸入 4～6 位數字，例如 2330、0050。';return}
+ try{const u=new URL(location.href);if(code==='TAIEX')u.searchParams.delete('code');else u.searchParams.set('code',code);history.replaceState(null,'',u)}catch(e){}
+ if(code==='TAIEX'){sym={code:'TAIEX',name:'加權指數'};stock=null;markChips();setTitle();if(!silent)$('symMsg').textContent='';rebuild();await load();schedule();return}
+ const prev={...sym};sym={code,name:code};markChips();$('symMsg').textContent=`讀取 ${code} 中…第一次查詢一檔股票約需 20 秒。`;busy=true;$('upd').disabled=true;
+ try{await loadStock(code,true)}finally{busy=false;$('upd').disabled=false}
+ if(sym.code===code&&stock){setTitle();markChips()}else if(sym.code===code){sym=prev;markChips();setTitle()}schedule()}
+$('symForm').addEventListener('submit',e=>{e.preventDefault();selectSym($('code').value)});
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{$('code').value=c.dataset.code==='TAIEX'?'':c.dataset.code;selectSym(c.dataset.code)}));
 const inSession=(t=new Date())=>{const tw=new Date(t.getTime()+(t.getTimezoneOffset()+480)*60000);const d=tw.getDay(),m=tw.getHours()*60+tw.getMinutes();return d>0&&d<6&&m>=9*60&&m<=14*60+40};
 const EVERY_ON=5*60*1000,EVERY_OFF=30*60*1000;let nextAt=0,tickT=null;
 function autoLabel(){const on=$('auto').checked,el=$('autoTxt');if(!on){el.textContent='關';return}
@@ -388,7 +435,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('auto')
 $('upd').onclick=()=>{load().then(schedule)};
 $('auto').addEventListener('change',()=>setAuto($('auto').checked));
 let saved=true;try{saved=localStorage.getItem('wave-auto')!=='0'}catch(e){}
-renderAll();setStatus('','讀取最新資料中…');setAuto(saved);load();
+renderAll();setStatus('','讀取最新資料中…');setAuto(saved);markChips();
+let q0='';try{q0=(new URLSearchParams(location.search).get('code')||'').toUpperCase()}catch(e){}
+loadIndex().then(()=>{lastOk=Date.now();if(q0&&q0!=='TAIEX'){$('code').value=q0;selectSym(q0)}});
 }
 </script>
 </body>

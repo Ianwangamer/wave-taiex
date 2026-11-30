@@ -139,7 +139,7 @@ function getSymbol(code, force) {
 
     const out = {
       ok: true, code: code, name: name, market: 'tse', rows: rows, missing: missing,
-      intra: fetchIntra(code), fetched: Utilities.formatDate(now, TZ, "yyyy-MM-dd'T'HH:mm:ssXXX")
+      intra: (inSession(now) && !blocked()) ? fetchIntra(code) : null, fetched: Utilities.formatDate(now, TZ, "yyyy-MM-dd'T'HH:mm:ssXXX")
     };
     // 盤中留 6 分鐘（定時更新每 5 分鐘會刷新），盤後留 6 小時
     if (!missing.length) cache.put('sym:' + code, JSON.stringify(out), inSession(now) ? 360 : 21600);

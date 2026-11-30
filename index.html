@@ -363,6 +363,13 @@ function drawKD(){const a=A[tf];if(!a)return;const W=kd.clientWidth,H=kd.clientH
  kd.innerHTML=s}
 const roK=new ResizeObserver(drawKD);roK.observe(kd);
 
+function renderLoading(){A={};const L='讀取中…';
+ $('qDate').textContent=`${sym.name} · 讀取最新資料中`;$('qPrice').textContent='—';$('qChg').textContent='';$('qChg').className='chg';
+ $('finding').textContent='正在向證交所取得最新資料，大約需要 5～30 秒。';
+ $('chain').innerHTML='<span>'+L+'</span>';$('waveNote').textContent='';$('levels').innerHTML='';$('meter').innerHTML='';$('voteTxt').textContent=L;$('voteTxt').className='';
+ $('tfCards').innerHTML=['月線','週線','日線'].map(n=>`<div class="card"><h3>${n}</h3><p class="mu">${L}</p></div>`).join('');$('tfHead').textContent='三個週期對照';
+ $('votes').tBodies[0].innerHTML=`<tr><td colspan="3" class="mu">${L}</td></tr>`;$('recent').tBodies[0].innerHTML=`<tr><td colspan="7" class="mu">${L}</td></tr>`;
+ for(const id of ['chart','kd']){const g=$(id);g.innerHTML=`<text x="50%" y="50%" text-anchor="middle" font-size="16" fill="${css('--mute')}" style="stroke:none">讀取中…</text>`}}
 function renderAll(){compute();renderQuote();renderSide();renderCards();renderVotes();renderRecent();drawChart();drawKD()}
 function renderTf(){renderSide();renderVotes();drawChart();drawKD()}
 document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',()=>{tf=b.dataset.tf;document.querySelectorAll('[data-tf]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderTf()}));
@@ -420,10 +427,10 @@ function setTitle(){$('h1').textContent=sym.code==='TAIEX'?'台股加權指數�
 async function selectSym(code,silent){code=String(code||'').trim().toUpperCase();
  if(code!=='TAIEX'&&!/^\d{4,6}[A-Z]?$/.test(code)){$('symMsg').textContent='股票代碼格式不對，請輸入 4～6 位數字，例如 2330、0050。';return}
  try{const u=new URL(location.href);if(code==='TAIEX')u.searchParams.delete('code');else u.searchParams.set('code',code);history.replaceState(null,'',u)}catch(e){}
- if(code==='TAIEX'){sym={code:'TAIEX',name:'加權指數'};stock=null;markChips();setTitle();if(!silent)$('symMsg').textContent='';rebuild();await load();schedule();return}
- const prev={...sym};sym={code,name:code};markChips();$('symMsg').textContent=`讀取 ${code} 中…第一次查詢一檔股票約需 20 秒。`;busy=true;$('upd').disabled=true;
+ if(code==='TAIEX'){sym={code:'TAIEX',name:'加權指數'};stock=null;markChips();setTitle();if(!silent)$('symMsg').textContent='';if(hist2.length)rebuild();else renderLoading();await load();schedule();return}
+ const prev={...sym};sym={code,name:code};markChips();setTitle();renderLoading();$('symMsg').textContent=`讀取 ${code} 中…第一次查詢一檔股票約需 20 秒。`;busy=true;$('upd').disabled=true;
  try{await loadStock(code,true)}finally{busy=false;$('upd').disabled=false}
- if(sym.code===code&&stock){setTitle();markChips()}else if(sym.code===code){sym=prev;markChips();setTitle()}schedule()}
+ if(sym.code===code&&stock){setTitle();markChips()}else if(sym.code===code){sym=prev;markChips();setTitle();if(prev.code==='TAIEX'||stock)rebuild()}schedule()}
 $('symForm').addEventListener('submit',e=>{e.preventDefault();selectSym($('code').value)});
 document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{$('code').value=c.dataset.code==='TAIEX'?'':c.dataset.code;selectSym(c.dataset.code)}));
 const inSession=(t=new Date())=>{const tw=new Date(t.getTime()+(t.getTimezoneOffset()+480)*60000);const d=tw.getDay(),m=tw.getHours()*60+tw.getMinutes();return d>0&&d<6&&m>=9*60&&m<=14*60+40};
@@ -437,7 +444,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('auto')
 $('upd').onclick=()=>{load().then(schedule)};
 $('auto').addEventListener('change',()=>setAuto($('auto').checked));
 let saved=true;try{saved=localStorage.getItem('wave-auto')!=='0'}catch(e){}
-renderAll();setStatus('','讀取最新資料中…');setAuto(saved);markChips();
+renderLoading();setStatus('','讀取最新資料中…');setAuto(saved);markChips();
 let q0='';try{q0=(new URLSearchParams(location.search).get('code')||'').toUpperCase()}catch(e){}
 loadIndex().then(()=>{lastOk=Date.now();if(q0&&q0!=='TAIEX'){$('code').value=q0;selectSym(q0)}});
 }

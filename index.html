@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>五波三段看大盤</title>
+<meta name="description" content="用波浪理論與均線、KD、MACD、布林通道，每日自動判讀台股加權指數的日、週、月線位置。資料來自臺灣證券交易所。">
+<meta property="og:title" content="五波三段看大盤">
+<meta property="og:description" content="台股加權指數的波段位置與指標判讀，盤中自動更新。">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#111111">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111'/%3E%3Cpath d='M4 24 L10 14 L14 19 L22 6 L28 12' fill='none' stroke='%23ff5566' stroke-width='3.5' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Noto+Sans+TC:wght@400;600;800&display=swap">
+<style>
+/* VOICE work: a daily market brief from a technical desk, plain and exact
+   IDEA a Taiwan broker's quote board: red up, green down, strict timetable grid, thick top rule
+   PICTURE live candlestick chart with wave labels, Bollinger band and the two key levels drawn across
+   COLOUR white ground, black ink, up-red #d7002a, down-green #0a8f4f, one grey; night #0e0e0e
+   TYPE Archivo wide 800 for figures + Noto Sans TC for text
+   LAYOUT quote + finding across the top, chart left with a levels column right; phone stacks quote, chart, levels */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#111111,#f0f0f0);--mute:light-dark(#666666,#9c9c9c);--line:light-dark(#e2e2e2,#2b2b2b);--panel:light-dark(#f5f5f3,#171717);--up:light-dark(#d7002a,#ff5566);--dn:light-dark(#0a8f4f,#33c27f);--band:light-dark(#f0f0ee,#1c1c1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{border-top:6px solid var(--ink)}
+h1,h2,.fig-n{font-family:"Archivo","Noto Sans TC",sans-serif;font-stretch:115%}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.08;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(22px,2.8vw,30px);line-height:1.15;margin:0 0 6px;font-weight:800;text-wrap:balance}
+h3{font-size:16px;margin:0 0 4px}
+p{margin:0 0 10px;max-width:70ch}
+.mu{color:var(--mute)}.up{color:var(--up)}.dn{color:var(--dn)}
+.status{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:14px;color:var(--mute);margin:10px 0 0}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}
+.dot.live{background:var(--dn)}.dot.warn{background:var(--up)}
+button{font:600 15px/1 "Noto Sans TC",sans-serif;min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{background:var(--panel)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button.sm{min-height:36px;font-size:14px;padding:0 12px}
+a{color:inherit}
+.quote{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 28px;align-items:end;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.price{font:800 clamp(40px,6.5vw,72px)/1 "Archivo",sans-serif;font-stretch:115%;letter-spacing:-.02em;white-space:nowrap}
+.chg{font:800 clamp(18px,2.2vw,24px)/1.2 "Archivo",sans-serif;white-space:nowrap}
+.finding{font-size:clamp(17px,1.8vw,20px);line-height:1.5;font-weight:600;max-width:60ch;margin:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;margin-top:20px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.fig{position:relative;min-height:440px;border:1px solid var(--line);background:var(--bg)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-family:"Archivo","Noto Sans TC",sans-serif}
+.side{display:flex;flex-direction:column;gap:16px}
+.blk{border-top:3px solid var(--ink);padding-top:10px}
+.lvl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:15px}
+.lvl b{font:700 16px "Archivo",sans-serif;text-align:right;white-space:nowrap}
+.chain{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chain span{font:600 13px/1 "Archivo","Noto Sans TC",sans-serif;padding:7px 7px;border:1px solid var(--line);white-space:nowrap}
+.chain span.now{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.meter{display:flex;height:12px;border:1px solid var(--line);margin:8px 0}
+.meter i{display:block;height:100%}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:14px}
+.card{border-top:3px solid var(--ink);padding-top:10px}
+.card .big{font:800 20px/1.3 "Archivo","Noto Sans TC",sans-serif;margin:6px 0}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:14px}
+.fig2{min-height:300px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.vote{font-weight:700;white-space:nowrap}
+.concept{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:14px}
+.concept div{border-top:3px solid var(--ink);padding-top:10px;font-size:15px}
+.note{background:var(--panel);border-left:4px solid var(--up);padding:12px 14px;font-size:15px;margin-top:14px}
+.sw{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;color:var(--ink);font-weight:600}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.trk{width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;flex:none;transition:background .2s}
+.trk::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--bg);box-shadow:0 1px 2px rgb(0 0 0/.3);transition:left .2s}
+.sw input:checked+.trk{background:var(--dn)}
+.sw input:checked+.trk::after{left:21px}
+.sw input:focus-visible+.trk{outline:3px solid var(--up);outline-offset:2px}
+#autoTxt{font-weight:400}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:18px;min-height:56px;padding:0 max(5vw,16px);max-width:none}
+.brand{font:800 18px "Archivo","Noto Sans TC",sans-serif;font-stretch:115%;text-decoration:none;white-space:nowrap}
+.navl{display:flex;gap:4px;overflow-x:auto;margin-left:auto}
+.navl a{flex:none;text-decoration:none;padding:10px 10px;font-size:15px;color:var(--mute)}
+.navl a:hover{color:var(--ink)}
+html{scroll-padding-top:72px}
+.about{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.about h3{margin-top:10px}
+.ft{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px}
+@media(max-width:700px){.about,.ft{grid-template-columns:minmax(0,1fr)}.navl a{padding:10px 6px;font-size:14px}}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+@media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr))}.concept{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.two,.grid3{grid-template-columns:minmax(0,1fr)}.quote{grid-template-columns:minmax(0,1fr)}.fig{min-height:340px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 4px}.concept{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="主選單"><div class="wrap"><a class="brand" href="#top">五波三段看大盤</a><div class="navl"><a href="#chart-sec">走勢</a><a href="#frames">三週期</a><a href="#indicators">指標</a><a href="#method">方法</a><a href="#about">關於</a></div></div></nav>
+
+<header class="band top" id="top">
+<div class="wrap">
+  <h1>台股加權指數，今天走到第幾波</h1>
+  <div class="status" aria-live="polite">
+    <span class="dot" id="dot"></span><span id="stTxt">載入中…</span>
+    <button class="sm" id="upd">重新整理</button>
+    <label class="sw" id="autoWrap"><input type="checkbox" id="auto" role="switch"><span class="trk" aria-hidden="true"></span><span>自動更新</span><span class="mu" id="autoTxt">關</span></label>
+  </div>
+  <div class="quote">
+    <div>
+      <div class="mu" id="qDate" style="font-size:14px">加權指數</div>
+      <div class="price" id="qPrice">—</div>
+      <div class="chg" id="qChg"></div>
+    </div>
+    <p class="finding" id="finding"></p>
+  </div>
+
+  <div class="main" id="chart-sec">
+    <div>
+      <div class="tabs" role="group" aria-label="時間週期">
+        <button data-tf="d" aria-pressed="true">日線</button>
+        <button data-tf="w" aria-pressed="false">週線</button>
+        <button data-tf="m" aria-pressed="false">月線</button>
+      </div>
+      <div class="fig"><svg id="chart" role="img" aria-label="加權指數 K 線與波段"></svg></div>
+      <p class="mu" style="font-size:13px;margin-top:6px">紅 K 收漲、綠 K 收跌；實線為 20 線，灰線為 60 線，淺色帶為布林通道（22 期 ±2 標準差）。</p>
+    </div>
+    <aside class="side">
+      <div class="blk"><h3>波段位置</h3><div class="chain" id="chain"></div><p class="mu" id="waveNote" style="font-size:14px"></p></div>
+      <div class="blk"><h3>關卡</h3><div class="lvl" id="levels"></div></div>
+      <div class="blk"><h3>指標投票</h3><div class="meter" id="meter" aria-hidden="true"></div><div id="voteTxt" style="font-weight:700"></div></div>
+    </aside>
+  </div>
+</div>
+</header>
+
+<section class="band" id="frames" style="background:var(--panel)">
+<div class="wrap">
+  <h2 id="tfHead">三個週期對照</h2>
+  <p>長週期定方向，短週期找時機。三者一致時訊號最強；不一致時以月、週線為主，日線的反向只當修正看。</p>
+  <div class="grid3" id="tfCards"></div>
+</div>
+</section>
+
+<section class="band" id="indicators">
+<div class="wrap">
+  <h2>四項指標的判讀</h2>
+  <div class="two">
+    <div class="scroll"><table id="votes"><thead><tr><th>指標</th><th>讀數</th><th>看法</th></tr></thead><tbody></tbody></table></div>
+    <div><div class="fig fig2"><svg id="kd" role="img" aria-label="KD 與 MACD OSC"></svg></div><p class="mu" style="font-size:13px;margin-top:6px">上：K（實線）、D（虛線），80 與 20 為高低檔參考。下：MACD 柱狀體 OSC。</p></div>
+  </div>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap">
+  <h2>近 10 個交易日</h2>
+  <div class="scroll"><table id="recent"><thead><tr><th>日期</th><th class="n">開</th><th class="n">高</th><th class="n">低</th><th class="n">收</th><th class="n">漲跌</th><th>高低點</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="method">
+<div class="wrap">
+  <h2>這頁怎麼判斷</h2>
+  <div class="concept">
+    <div><h3>五波三段</h3>上漲走「落底、1高、2低、3高、4低、5高」，下跌走「a低、b高、c低」。程式先找出漲跌超過一定幅度的轉折點（日 5%、週 8%、月 13%），再從最近一段的最低點開始數。</div>
+    <div><h3>過高、破低</h3>高點一個比一個高、低點也一個比一個高，就是多頭；高點過不了前高、低點又跌破前低，就是轉弱。前高、前低就是上面的兩條關卡。</div>
+    <div><h3>指標投票</h3>均線、KD、MACD OSC、布林通道各投偏多、中性或偏空一票。兩票以上同方向才算占優，否則視為拉鋸。</div>
+    <div><h3>條件式結論</h3>總結一律寫成「過了關卡就怎樣，沒過就防什麼」，重點是事先定好價位，而不是預測。</div>
+  </div>
+  <p class="note">自動數浪只是候選答案。波浪理論本來就主觀，3高沒過 1高時程式會併入第 2 波，4低跌進 1高區時會標「數浪存疑」，請以自己的判讀為準。月線目前歷史資料約兩年，長波段位置僅供參考。</p>
+</div>
+</section>
+
+<section class="band" id="about" style="background:var(--panel)">
+<div class="wrap about">
+  <div>
+    <h2>關於這個網站</h2>
+    <p>這裡把一份長期手工維護的台股大盤技術分析報表，改寫成每天自動更新的網頁。原報表的作者用艾略特波浪理論數波段，再用均線、KD、MACD、布林通道交叉確認，最後寫成一句「過了關卡就怎樣，沒過就防什麼」的提醒。網站保留同一套邏輯，只把抄數字和計算交給程式。</p>
+    <p>用 2026/4/10 的資料核對，網站算出的布林通道與 KD 數值和原報表完全一致。</p>
+  </div>
+  <div>
+    <h3>資料多新</h3>
+    <p>收盤資料來自證交所「發行量加權股價指數歷史資料」，約 14:30 公布；盤中數值來自證交所基本市況報導。資料經 Google 試算表中轉，盤中大約每 5 分鐘更新一次，網頁開著時也每 5 分鐘重讀。顯示的數值可能比即時行情晚幾分鐘。</p>
+    <h3>使用前請注意</h3>
+    <p>本站為個人學習專案，所有判讀由程式依固定規則產生，不構成任何投資建議，也不保證資料即時與正確。投資請自行判斷並承擔風險。</p>
+  </div>
+</div>
+</section>
+
+<footer class="band"><div class="wrap ft">
+  <div>資料來源：<a href="https://www.twse.com.tw/zh/indices/taiex/mi-5min-hist.html">臺灣證券交易所</a>。歷史備援資料取自原「大盤資訊」報表（2024/12～2026/4）。</div>
+  <div>© 2026 Ian Wang · 僅供學習參考</div>
+</div></footer>
+
+<script>
+/* 分析引擎：純函式，網頁與測試共用 */
+const E=(()=>{
+const num=v=>{if(typeof v==='number')return v;const n=parseFloat(String(v??'').replace(/,/g,''));return isFinite(n)?n:NaN};
+function parseRoc(s){const m=String(s||'').trim().match(/^(\d{2,4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?:[ T].*)?$/);if(!m)return null;let y=+m[1];if(y<1911)y+=1911;return `${y}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`}
+/* 試算表 values -> [[date,o,h,l,c]] */
+function fromSheet(values){const out=[];for(const r of values||[]){const d=parseRoc(r[0]);if(!d)continue;const o=num(r[1]),h=num(r[2]),l=num(r[3]),c=num(r[4]);if([o,h,l,c].some(x=>!isFinite(x)||x<=0))continue;out.push([d,o,h,l,c])}return out}
+function merge(...sets){const m=new Map();for(const s of sets)for(const r of s)m.set(r[0],r);return [...m.values()].sort((a,b)=>a[0]<b[0]?-1:1)}
+function resample(rows,tf){if(tf==='d')return rows.map(r=>r.slice());const key=d=>{if(tf==='m')return d.slice(0,7);const t=new Date(d+'T00:00:00Z');const day=(t.getUTCDay()+6)%7;t.setUTCDate(t.getUTCDate()-day);return t.toISOString().slice(0,10)};const out=[];let cur=null,k=null;for(const r of rows){const kk=key(r[0]);if(kk!==k){if(cur)out.push(cur);k=kk;cur=[r[0],r[1],r[2],r[3],r[4]]}else{cur[0]=r[0];cur[2]=Math.max(cur[2],r[2]);cur[3]=Math.min(cur[3],r[3]);cur[4]=r[4]}}if(cur)out.push(cur);return out}
+const sma=(a,n)=>a.map((_,i)=>{if(i<n-1)return null;let s=0;for(let j=i-n+1;j<=i;j++)s+=a[j];return s/n});
+function ema(a,n){const k=2/(n+1);let e=null;return a.map(v=>e=e===null?v:e+k*(v-e))}
+function indicators(rows){const C=rows.map(r=>r[4]),H=rows.map(r=>r[2]),L=rows.map(r=>r[3]);
+ const ma={};for(const n of [5,10,20,60,120,240])ma[n]=sma(C,n);
+ const mid=sma(C,22),up=[],dn=[];C.forEach((_,i)=>{if(mid[i]===null){up.push(null);dn.push(null);return}let s=0;for(let j=i-21;j<=i;j++)s+=(C[j]-mid[i])**2;const sd=Math.sqrt(s/22);up.push(mid[i]+2*sd);dn.push(mid[i]-2*sd)});
+ const K=[],D=[],J=[];let k=50,d=50;C.forEach((c,i)=>{const a=Math.max(0,i-8);const hh=Math.max(...H.slice(a,i+1)),ll=Math.min(...L.slice(a,i+1));const rsv=hh===ll?50:(c-ll)/(hh-ll)*100;k=k*2/3+rsv/3;d=d*2/3+k/3;K.push(k);D.push(d);J.push(3*k-2*d)});
+ const e12=ema(C,12),e26=ema(C,26),dif=C.map((_,i)=>e12[i]-e26[i]),sig=ema(dif,9),osc=dif.map((v,i)=>v-sig[i]);
+ return {C,H,L,ma,mid,up,dn,K,D,J,dif,sig,osc}}
+/* 轉折點：價格反向超過 pct 才確認 */
+function zigzag(rows,pct){const P=[];if(rows.length<2)return P;let dir=0,ext=0,exti=0;const H=i=>rows[i][2],L=i=>rows[i][3];
+ let hi=0,lo=0;for(let i=1;i<rows.length;i++){if(H(i)>H(hi))hi=i;if(L(i)<L(lo))lo=i;if(dir===0){if(H(hi)>=L(lo)*(1+pct)&&hi>lo){P.push({i:lo,t:'L',v:L(lo)});dir=1;ext=H(hi);exti=hi}else if(L(lo)<=H(hi)*(1-pct)&&lo>hi){P.push({i:hi,t:'H',v:H(hi)});dir=-1;ext=L(lo);exti=lo}continue}
+  if(dir===1){if(H(i)>=ext){ext=H(i);exti=i}else if(L(i)<=ext*(1-pct)){P.push({i:exti,t:'H',v:ext});dir=-1;ext=L(i);exti=i}}
+  else{if(L(i)<=ext){ext=L(i);exti=i}else if(H(i)>=ext*(1+pct)){P.push({i:exti,t:'L',v:ext});dir=1;ext=H(i);exti=i}}}
+ if(dir!==0)P.push({i:exti,t:dir===1?'H':'L',v:ext,open:true});return P}
+const LAB=['落底','1高','2低','3高','4低','5高','a低','b高','c低'];
+/* 自動數浪：以最近 9 個轉折中的最低點為落底；3高 未過 1高 時併入第 2 波；跌破落底就重新起算 */
+function countWaves(P){if(!P.length)return [];const win=P.slice(-9);let s=-1,mv=Infinity;win.forEach((p,j)=>{if(p.t==='L'&&p.v<mv){mv=p.v;s=j}});if(s<0)return [];
+ let W=[{...win[s],lab:LAB[0]}],skipL=false;
+ for(const p of win.slice(s+1)){
+  if(p.t==='L'&&p.v<W[0].v){W=[{...p,lab:LAB[0]}];skipL=false;continue}
+  if(skipL&&p.t==='L'){skipL=false;if(p.v<W[2].v)W[2]={...p,lab:LAB[2]};continue}
+  const j=W.length;if(j>=LAB.length){W=[{...W.at(-1),lab:LAB[0]}];}
+  const k=W.length;if(LAB[k]==='3高'&&p.v<=W[1].v){skipL=true;W[2].note='整理中';continue}
+  W.push({...p,lab:LAB[k]})}
+ if(W.length>=5&&W[4].v<W[1].v)W[4].note='跌入 1 高區，數浪存疑';
+ return W}
+function hiLo(P){const hs=P.filter(p=>p.t==='H'&&!p.open),ls=P.filter(p=>p.t==='L'&&!p.open);const h=hs.slice(-2),l=ls.slice(-2);
+ const hu=h.length===2?h[1].v>h[0].v:null,lu=l.length===2?l[1].v>l[0].v:null;return {h,l,hu,lu,lastH:hs.at(-1),lastL:ls.at(-1)}}
+function analyze(rows,tf){const pct={d:.05,w:.08,m:.13}[tf];const ind=indicators(rows);const P=zigzag(rows,pct);const W=countWaves(P);const hl=hiLo(P);const n=rows.length-1;
+ const c=ind.C[n],v=i=>({K:ind.K[i],D:ind.D[i],osc:ind.osc[i]});const a=v(n),b=v(n-1);
+ const votes=[];
+ const m5=ind.ma[5][n],m10=ind.ma[10][n],m20=ind.ma[20][n];
+ if(m20!=null){const s=c>m20&&m5>m10?1:c<m20&&m5<m10?-1:0;votes.push({k:'均線',s,t:`收 ${f2(c)}，${c>m20?'站上':'跌破'} 20 線 ${f2(m20)}；5 線${m5>m10?'在 10 線之上':'在 10 線之下'}`})}
+ {const s=a.K>a.D&&a.K>=b.K?1:a.K<a.D&&a.K<=b.K?-1:0;votes.push({k:'KD',s,t:`K${a.K.toFixed(0)} D${a.D.toFixed(0)}，${a.K>a.D?'交叉向上':'交叉向下'}，K 值${a.K>=b.K?'上揚':'轉向下'}${a.K>80?'，高檔區':a.K<20?'，低檔區':''}`})}
+ {const s=a.osc>0&&a.osc>=b.osc?1:a.osc<0&&a.osc<=b.osc?-1:0;votes.push({k:'MACD OSC',s,t:`OSC ${a.osc.toFixed(1)}，${a.osc>0?'買盤':'賣盤'}${Math.abs(a.osc)>=Math.abs(b.osc)?'擴張':'收斂'}`})}
+ if(ind.mid[n]!=null){const md=ind.mid[n],mdp=ind.mid[n-1]??md,s=c>md&&md>=mdp?1:c<md&&md<=mdp?-1:0;votes.push({k:'布林通道',s,t:`上軌 ${f2(ind.up[n])}、中線 ${f2(md)}、下軌 ${f2(ind.dn[n])}；${c>ind.up[n]?'突破上軌，過熱':c>md?'在中線之上':'在中線之下'}`})}
+ const score=votes.reduce((x,y)=>x+y.s,0);
+ const a9=Math.max(0,n-8),h9=Math.max(...ind.H.slice(a9,n+1)),l9=Math.min(...ind.L.slice(a9,n+1));
+ const cur=W.at(-1);
+ return {tf,rows,ind,P,W,hl,votes,score,cur,h9,l9,last:rows[n],prev:rows[n-1]}}
+function f2(x){return x==null||!isFinite(x)?'—':x.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function summary(A){const {cur,score,last,P,rows}=A;const c=last[4],n=rows.length-1;const ph=refs(A).ph,pl=refs(A).pl;let s='';
+ const pos=cur?`目前在${cur.lab==='落底'?'落底後的第 1 波':cur.open?`「${cur.lab}」進行中`:`「${cur.lab}」之後`}`:'波段尚未成形';
+ s+=pos+'。';
+ if(ph&&pl){const gap=ph.v-c;s+=c>ph.v?`已過前高 ${f2(ph.v)}，關注續創高走高機會；回跌破前高，防假突破。`:`距前高 ${f2(ph.v)} 還差 ${f2(gap)} 點，關注過高續走高機會；未過，防回測前低 ${f2(pl.v)}。`}
+ s+=score>=2?'指標多方占優。':score<=-2?'指標空方占優，宜保守。':'指標多空拉鋸。';return s}
+function refs(A){const n=A.rows.length-1;const hs=A.P.filter(p=>p.t==='H'&&p.i<n),ls=A.P.filter(p=>p.t==='L'&&p.i<n);return {ph:hs.at(-1),pl:ls.at(-1)}}
+return {refs,parseRoc,fromSheet,merge,resample,indicators,zigzag,countWaves,analyze,summary,f2,LAB};
+})();
+if(typeof module!=='undefined')module.exports=E;
+
+</script>
+<script>
+{
+const HIST=[["2024-12-16",23207.21,23264.4,22959.91,23039.9],["2024-12-17",23131.57,23223.51,23018.01,23018.01],["2024-12-18",23014.43,23211.17,22934.59,23168.67],["2024-12-19",22947.56,22947.56,22743.3,22932.25],["2024-12-20",22798.39,22845.59,22510.25,22510.25],["2024-12-23",22811.56,23132.25,22811.56,23104.54],["2024-12-24",23260.74,23326.25,23120.24,23120.24],["2024-12-25",23226.35,23296.36,23159.36,23220.13],["2024-12-26",23276.08,23320.62,23241.94,23246.94],["2024-12-27",23251.28,23335.66,23204.35,23275.68],["2024-12-30",23274.26,23331.67,23159.7,23190.2],["2024-12-31",23094.07,23123.96,22972.99,23035.1],["2025-01-02",22975.71,23038.08,22713.63,22832.06],["2025-01-03",23018.56,23092.07,22905.4,22908.3],["2025-01-06",23131.79,23553.29,23131.79,23547.71],["2025-01-07",23824.72,23943.95,23651.27,23651.27],["2025-01-08",23522.29,23671.28,23388.63,23407.33],["2025-01-09",23406.72,23463.96,23081.13,23081.13],["2025-01-10",23067.46,23202.25,22989.67,23011.86],["2025-01-13",23070.32,23070.32,22458.22,22488.33],["2025-01-14",22573.96,22797.52,22542.93,22797.52],["2025-01-15",22757.46,22777.34,22509.65,22514.57],["2025-01-16",22817.52,23147.69,22817.52,23025.1],["2025-01-17",23190.12,23209.88,22905.53,23148.08],["2025-01-20",23203.47,23346.64,23176.43,23266.82],["2025-01-21",23266.49,23377.64,23174.02,23300.01],["2025-01-22",23472.67,23642.08,23472.67,23525.41],["2025-02-03",22796.71,22796.71,22502.2,22694.71],["2025-02-04",22836.27,22934.31,22720.62,22793.96],["2025-02-05",22916.38,23249.33,22916.38,23161.58],["2025-02-06",23226.5,23348.42,23216.65,23316.6],["2025-02-07",23289.97,23478.27,23254.17,23478.27],["2025-02-10",23421.77,23448.16,23163.85,23252.14],["2025-02-11",23321.92,23485.51,23289.76,23384.05],["2025-02-12",23449.31,23528.61,23289.75,23289.75],["2025-02-13",23263.28,23413.1,23206.45,23399.41],["2025-02-14",23198.39,23276.24,23142.95,23152.61],["2025-02-17",23258.17,23510.68,23242.84,23505.33],["2025-02-18",23550.5,23666.11,23454.09,23666.11],["2025-02-19",23589.44,23683.46,23550.99,23604.08],["2025-02-20",23530.97,23576.71,23400.75,23487.46],["2025-02-21",23526.13,23732.58,23488.42,23730.25],["2025-02-24",23573.8,23605.22,23461.43,23565.31],["2025-02-25",23376.42,23376.42,23209.53,23285.72],["2025-02-26",23221.84,23431.24,23156.02,23402.55],["2025-02-27",23446.46,23487.73,23053.18,23053.18],["2025-03-03",22734.05,22775.02,22611.1,22756.25],["2025-03-04",22508.8,22700.94,22359.5,22596.88],["2025-03-05",22778.86,22948.3,22757.22,22871.9],["2025-03-06",22930.11,22979.97,22715.43,22715.43],["2025-03-07",22696.23,22747.11,22542.08,22576.07],["2025-03-10",22548.98,22641.25,22407.57,22459.15],["2025-03-11",22126.06,22140.39,21769.57,22071.09],["2025-03-12",22171.1,22391.47,22153.61,22278.36],["2025-03-13",22403.34,22552.43,21961.68,21961.68],["2025-03-14",21986.81,22074.03,21895.9,21968.05],["2025-03-17",22137.53,22306.83,22110.08,22118.63],["2025-03-18",22204.62,22327.1,22186.42,22271.67],["2025-03-19",22245.42,22247.66,21942.69,21960.83],["2025-03-20",22171.0,22377.26,22171.0,22377.26],["2025-03-21",22362.38,22366.95,22200.23,22209.1],["2025-03-24",22348.38,22380.73,22106.64,22106.64],["2025-03-25",22269.37,22414.02,22228.68,22273.19],["2025-03-26",22327.61,22398.12,22235.89,22260.29],["2025-03-27",22093.2,22093.2,21919.4,21951.76],["2025-03-28",21836.16,21836.16,21525.05,21602.89],["2025-03-31",21254.63,21254.63,20695.9,20695.9],["2025-04-01",20884.53,21315.52,20884.53,21280.17],["2025-04-02",21313.77,21390.52,21235.99,21298.22],["2025-04-07",20153.57,20153.57,19212.02,19232.35],["2025-04-08",19064.47,19064.47,18180.48,18459.95],["2025-04-09",18337.44,18371.52,17306.97,17391.76],["2025-04-10",18256.47,19024.47,18256.47,19000.03],["2025-04-11",18772.5,19528.77,18418.2,19528.77],["2025-04-14",19686.68,20023.63,19508.93,19513.09],["2025-04-15",19609.9,19895.43,19576.15,19857.67],["2025-04-16",19737.09,19737.09,19453.14,19468.0],["2025-04-17",19389.52,19478.0,19196.47,19338.73],["2025-04-18",19423.98,19499.28,19376.35,19395.03],["2025-04-21",19321.14,19359.96,19080.6,19106.2],["2025-04-22",18990.86,19059.65,18793.43,18793.43],["2025-04-23",19163.61,19639.14,19163.61,19639.14],["2025-04-24",19752.59,19752.59,19433.37,19478.81],["2025-04-25",19861.24,20012.27,19861.24,19872.73],["2025-04-28",19972.07,20073.75,19972.07,20034.41],["2025-04-29",20018.32,20232.63,20007.3,20232.63],["2025-04-30",20215.39,20331.89,20185.31,20235.03],["2025-05-02",20534.08,20787.64,20534.08,20787.64],["2025-05-05",20839.04,20885.54,20320.8,20532.99],["2025-05-06",20353.88,20623.85,20349.56,20522.59],["2025-05-07",20575.15,20685.28,20418.03,20546.49],["2025-05-08",20559.65,20747.28,20543.4,20543.4],["2025-05-09",20690.8,20915.04,20643.56,20915.04],["2025-05-12",20996.95,21176.13,20996.95,21129.54],["2025-05-13",21474.02,21626.28,21330.14,21330.14],["2025-05-14",21552.42,21782.87,21552.42,21782.87],["2025-05-15",21776.65,21821.01,21674.32,21730.25],["2025-05-16",21731.88,21854.5,21697.85,21843.69],["2025-05-19",21786.33,21786.33,21496.69,21523.83],["2025-05-20",21631.61,21746.56,21517.1,21526.03],["2025-05-21",21603.58,21879.24,21603.58,21803.91],["2025-05-22",21733.82,21733.82,21585.31,21670.96],["2025-05-23",21766.24,21798.88,21559.78,21652.24],["2025-05-26",21577.64,21688.45,21536.57,21536.57],["2025-05-27",21491.65,21558.47,21310.0,21336.54],["2025-05-28",21539.15,21634.37,21305.73,21357.72],["2025-05-29",21531.29,21605.26,21347.3,21347.3],["2025-06-02",21253.97,21256.1,20940.98,21002.71],["2025-06-03",21126.7,21303.21,21110.63,21126.93],["2025-06-04",21341.44,21618.09,21341.44,21618.09],["2025-06-05",21695.93,21738.93,21626.74,21674.43],["2025-06-06",21637.77,21702.46,21606.7,21660.66],["2025-06-09",21773.45,21866.27,21717.52,21790.29],["2025-06-10",21921.24,22294.86,21921.24,22242.14],["2025-06-11",22376.37,22470.1,22294.6,22470.1],["2025-06-12",22362.67,22390.17,22253.64,22287.82],["2025-06-13",22215.5,22228.01,21984.36,22072.95],["2025-06-16",22058.57,22094.6,21936.38,22049.9],["2025-06-17",22172.59,22331.69,22118.46,22211.59],["2025-06-18",22135.83,22370.25,22104.68,22356.73],["2025-06-19",22238.1,22249.4,21973.04,22003.5],["2025-06-20",21960.51,22089.48,21779.55,22045.74],["2025-06-23",21750.7,21801.32,21551.58,21732.02],["2025-06-24",22001.48,22201.05,22001.48,22188.76],["2025-06-25",22341.87,22444.51,22284.52,22430.61],["2025-06-26",22425.39,22587.67,22391.27,22492.34],["2025-06-27",22503.85,22580.08,22388.59,22580.08],["2025-06-30",22508.33,22558.95,22256.02,22256.02],["2025-07-01",22419.74,22730.76,22401.58,22553.72],["2025-07-02",22463.55,22577.74,22396.26,22577.74],["2025-07-03",22707.41,22816.2,22700.86,22712.97],["2025-07-04",22756.55,22842.75,22500.97,22547.5],["2025-07-07",22550.14,22550.5,22294.11,22428.72],["2025-07-08",22375.65,22375.65,22190.46,22362.27],["2025-07-09",22253.17,22527.01,22211.1,22527.01],["2025-07-10",22566.51,22699.29,22513.35,22693.25],["2025-07-11",22602.81,22770.01,22601.95,22751.03],["2025-07-14",22679.18,22735.23,22525.66,22614.97],["2025-07-15",22618.43,22888.23,22588.26,22835.94],["2025-07-16",22967.51,23106.43,22923.12,23042.9],["2025-07-17",23042.97,23159.54,22923.37,23113.28],["2025-07-18",23345.72,23468.21,23276.02,23383.13],["2025-07-21",23314.29,23403.83,23243.79,23340.56],["2025-07-22",23301.66,23486.08,22985.9,22987.92],["2025-07-23",23063.57,23318.67,23063.57,23318.67],["2025-07-24",23373.67,23455.09,23295.31,23373.73],["2025-07-25",23454.59,23485.56,23308.45,23364.38],["2025-07-28",23477.1,23564.44,23350.73,23412.98],["2025-07-29",23414.36,23422.17,23094.67,23201.52],["2025-07-30",23288.72,23461.72,23264.64,23461.72],["2025-07-31",23523.59,23631.11,23454.44,23542.52],["2025-08-01",23318.37,23484.21,23168.27,23434.38],["2025-08-04",23260.18,23378.94,23151.65,23378.94],["2025-08-05",23498.4,23671.84,23498.4,23660.59],["2025-08-06",23443.36,23557.49,23433.53,23447.36],["2025-08-07",23717.35,24050.54,23717.35,24003.77],["2025-08-08",24026.65,24131.46,23967.99,24021.26],["2025-08-11",23980.39,24249.05,23887.25,24135.5],["2025-08-12",24182.84,24263.92,24065.43,24158.36],["2025-08-13",24232.04,24406.94,24172.19,24370.02],["2025-08-14",24258.5,24389.51,24198.88,24238.1],["2025-08-15",24266.23,24385.56,24164.43,24334.48],["2025-08-18",24272.55,24515.65,24257.3,24482.52],["2025-08-19",24493.92,24551.42,24324.29,24353.5],["2025-08-20",24309.27,24309.27,23620.24,23625.44],["2025-08-21",23739.83,24011.5,23739.83,23962.13],["2025-08-22",24033.02,24071.65,23764.47,23764.47],["2025-08-25",24108.81,24362.02,24108.75,24277.38],["2025-08-26",24237.36,24382.42,24113.03,24305.1],["2025-08-27",24449.81,24539.88,24410.08,24519.9],["2025-08-28",24468.12,24502.37,24236.45,24236.45],["2025-08-29",24438.03,24570.15,24233.1,24233.1],["2025-09-01",24143.37,24312.83,23885.41,24071.73],["2025-09-02",24113.9,24295.03,23890.33,24016.78],["2025-09-03",24036.88,24103.23,23925.49,24100.3],["2025-09-04",24235.27,24389.35,24168.16,24179.85],["2025-09-05",24244.26,24494.58,24244.26,24494.58],["2025-09-08",24610.85,24729.96,24547.38,24547.38],["2025-09-09",24650.46,24880.07,24650.46,24855.18],["2025-09-10",25032.88,25272.23,25032.88,25192.59],["2025-09-11",25509.3,25541.44,25174.13,25215.71],["2025-09-12",25349.7,25492.28,25349.7,25474.64],["2025-09-15",25494.1,25519.94,25284.17,25357.16],["2025-09-16",25335.46,25664.81,25335.46,25629.64],["2025-09-17",25543.91,25632.07,25422.96,25438.25],["2025-09-18",25543.17,25769.36,25475.25,25769.36],["2025-09-19",25794.66,25864.01,25578.37,25578.37],["2025-09-22",25599.6,25887.69,25599.6,25880.6],["2025-09-23",26121.0,26307.3,26041.69,26247.37],["2025-09-24",26389.16,26394.03,26045.47,26196.73],["2025-09-25",26067.97,26247.85,26023.85,26023.85],["2025-09-26",25998.28,25998.28,25469.04,25580.32],["2025-09-30",25738.31,25975.84,25738.31,25820.54],["2025-10-01",26078.29,26325.79,25982.91,25982.91],["2025-10-02",26392.31,26489.79,26330.25,26378.39],["2025-10-03",26435.1,26761.06,26410.03,26761.06],["2025-10-07",27029.28,27301.42,27017.08,27211.95],["2025-10-08",26999.82,27110.43,26883.99,27063.68],["2025-10-09",27301.61,27463.12,27253.07,27301.92],["2025-10-13",26762.6,26965.72,26470.44,26923.42],["2025-10-14",27282.1,27507.16,26764.06,26793.15],["2025-10-15",26911.05,27275.71,26773.15,27275.71],["2025-10-16",27337.32,27732.78,27337.32,27647.87],["2025-10-17",27399.91,27513.09,27302.37,27302.37],["2025-10-20",27480.44,27768.27,27412.45,27688.63],["2025-10-21",27742.55,27969.05,27742.55,27752.41],["2025-10-22",27614.11,27725.83,27490.89,27648.91],["2025-10-23",27457.07,27586.85,27371.67,27532.26],["2025-10-27",28029.88,28196.33,27993.63,27993.63],["2025-10-28",28041.01,28087.93,27885.62,27949.11],["2025-10-29",28157.91,28395.31,28139.65,28294.74],["2025-10-30",28350.24,28527.68,28116.6,28287.53],["2025-10-31",28280.47,28489.76,28233.35,28233.35],["2025-11-03",28253.53,28494.99,28150.45,28334.59],["2025-11-04",28364.76,28554.61,28033.62,28116.56],["2025-11-05",27785.91,27799.09,27373.05,27717.06],["2025-11-06",27906.44,28061.53,27879.7,27899.45],["2025-11-07",27818.54,27818.54,27621.48,27651.41],["2025-11-10",27805.47,27976.89,27680.51,27869.51],["2025-11-11",28031.54,28187.7,27784.95,27784.95],["2025-11-12",27853.47,28071.76,27799.92,27947.09],["2025-11-13",27867.59,28038.24,27811.81,27903.56],["2025-11-14",27816.45,27816.45,27383.34,27397.5],["2025-11-17",27600.74,27723.77,27447.31,27447.31],["2025-11-18",27310.4,27310.4,26756.12,26756.12],["2025-11-19",26708.28,26902.97,26580.12,26580.12],["2025-11-20",27212.91,27493.63,27183.03,27426.36],["2025-11-21",26821.97,26821.97,26395.98,26434.94],["2025-11-24",26596.03,26764.13,26482.33,26504.24],["2025-11-25",26995.9,27118.02,26793.71,26912.17],["2025-11-26",27063.17,27409.54,27063.17,27409.54],["2025-11-27",27517.24,27659.06,27436.59,27554.53],["2025-11-28",27566.12,27796.9,27566.12,27626.48],["2025-12-01",27674.16,27697.06,27342.53,27342.53],["2025-12-02",27550.35,27741.89,27477.1,27564.27],["2025-12-03",27605.63,27847.67,27605.63,27793.04],["2025-12-04",27773.42,27880.23,27636.63,27795.71],["2025-12-05",27796.43,27980.89,27738.5,27980.89],["2025-12-08",28034.0,28303.78,28026.39,28303.78],["2025-12-09",28364.04,28390.24,28157.27,28182.6],["2025-12-10",28190.76,28417.09,28190.76,28400.73],["2025-12-11",28385.23,28568.02,27984.19,28024.75],["2025-12-12",28097.54,28272.06,28071.34,28198.02],["2025-12-15",28119.79,28119.79,27684.87,27866.94],["2025-12-16",27721.1,27740.66,27355.67,27536.66],["2025-12-17",27596.18,27780.69,27469.6,27525.17],["2025-12-18",27447.45,27569.44,27350.77,27468.53],["2025-12-19",27685.74,27869.78,27672.05,27696.35],["2025-12-22",27986.66,28168.75,27986.66,28149.64],["2025-12-23",28253.14,28350.37,28212.84,28310.47],["2025-12-24",28383.61,28486.38,28280.59,28371.98],["2025-12-26",28443.48,28590.91,28404.34,28556.02],["2025-12-29",28662.79,28841.64,28595.35,28810.89],["2025-12-30",28723.82,28833.03,28553.64,28707.13],["2025-12-31",28723.49,29009.81,28687.9,28963.6],["2026-01-02",29016.68,29363.43,29007.75,29349.81],["2026-01-05",29779.7,30339.32,29779.7,30105.04],["2026-01-06",29933.65,30576.3,29933.65,30576.3],["2026-01-07",30412.32,30570.26,30306.16,30435.47],["2026-01-08",30330.58,30593.49,30268.36,30360.55],["2026-01-09",30370.45,30500.42,29925.49,30288.96],["2026-01-12",30472.7,30681.99,30472.7,30567.29],["2026-01-13",30630.86,30973.85,30529.33,30707.22],["2026-01-14",30742.53,30994.81,30742.53,30941.78],["2026-01-15",30746.98,30877.31,30663.87,30810.58],["2026-01-16",30844.63,31475.22,30844.63,31408.7],["2026-01-19",31336.77,31827.39,31285.53,31639.29],["2026-01-20",31584.34,31759.99,31340.1,31759.99],["2026-01-21",31749.14,31749.14,31200.76,31246.37],["2026-01-22",31371.13,31890.62,31371.13,31746.08],["2026-01-23",31788.77,32042.44,31693.15,31961.51],["2026-01-26",32002.56,32196.75,31989.86,32064.52],["2026-01-27",32095.08,32428.17,32095.08,32317.92],["2026-01-28",32381.76,32803.82,32381.76,32803.82],["2026-01-29",32828.02,32996.03,32472.45,32536.27],["2026-01-30",32555.52,32555.52,32004.96,32063.75],["2026-02-02",32008.46,32008.46,31359.95,31624.03],["2026-02-03",31737.66,32293.83,31737.66,32195.36],["2026-02-04",32196.57,32380.0,31942.28,32289.81],["2026-02-05",32241.64,32241.64,31769.08,31801.27],["2026-02-06",31746.44,31842.62,31164.28,31782.92],["2026-02-09",31956.21,32666.05,31956.21,32404.62],["2026-02-10",32439.71,33072.97,32439.71,33072.97],["2026-02-11",33086.15,33707.83,33071.67,33605.71],["2026-02-23",33663.02,34212.38,33663.02,33773.26],["2026-02-24",34020.71,34786.42,33987.51,34700.82],["2026-02-25",34753.31,35521.54,34753.31,35413.07],["2026-02-26",35457.76,35579.34,35171.52,35414.49],["2026-03-02",35277.48,35345.72,34605.36,35095.09],["2026-03-03",35106.22,35264.59,34323.65,34323.65],["2026-03-04",34228.75,34228.75,32828.88,32828.88],["2026-03-05",33620.74,34319.68,33472.91,33672.94],["2026-03-06",33483.94,33829.49,33322.52,33599.54],["2026-03-09",32354.61,32354.61,31529.36,32110.42],["2026-03-10",32692.37,33256.69,32455.2,32771.87],["2026-03-11",33128.49,34218.66,33128.49,34114.19],["2026-03-12",33816.15,34019.48,33458.64,33581.86],["2026-03-13",33215.78,33639.18,33013.46,33400.32],["2026-03-16",33541.25,33765.81,33278.06,33342.51],["2026-03-17",33380.84,34008.7,33380.84,33836.57],["2026-03-18",33929.28,34423.66,33929.28,34348.58],["2026-03-19",34279.12,34279.12,33663.78,33689.68],["2026-03-20",33719.85,33989.18,33379.24,33543.88],["2026-03-23",33334.0,33334.0,32461.09,32722.5],["2026-03-24",33062.89,33361.46,32434.54,32612.24],["2026-03-25",32725.27,33705.75,32725.27,33439.11],["2026-03-26",33575.6,33892.56,33337.62,33337.62],["2026-03-27",33267.25,33267.25,32669.39,33112.59],["2026-03-30",33009.68,33009.68,32326.37,32518.16],["2026-03-31",32419.0,32453.38,31705.99,31722.99],["2026-04-01",31892.33,33182.22,31892.33,33174.82],["2026-04-02",33218.02,33497.58,32516.94,32572.43],["2026-04-07",32671.52,33264.22,32671.52,33229.82],["2026-04-08",33379.5,34761.38,33379.5,34761.38],["2026-04-09",34779.96,34884.45,34617.34,34861.16],["2026-04-10",34950.87,35417.83,34950.87,35417.83]];
+const SHEET={spreadsheetId:'1yWIxm_tGZpRmvPMM1BwasJVJbYYhhU0OObROxxawSPc',range:'大盤日資料!A1:E600'};
+const SRV='Google Sheets',TOOL='get_values';
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const f2=E.f2,f0=x=>x==null||!isFinite(x)?'—':Math.round(x).toLocaleString('zh-TW');
+const TFN={d:'日線',w:'週線',m:'月線'},SHOW={d:120,w:90,m:60};
+let daily=HIST.slice(),A={},tf='d',liveCount=0;
+
+function compute(){for(const k of ['d','w','m'])A[k]=E.analyze(E.resample(daily,k),k)}
+
+function setStatus(kind,text){$('dot').className='dot'+(kind==='live'?' live':kind==='warn'?' warn':'');$('stTxt').textContent=text}
+
+function renderQuote(){const a=A.d,l=a.last,p=a.prev;const base=intraBar&&isFinite(intra?.y)?intra.y:p[4],ch=l[4]-base;
+ $('qDate').textContent=`加權指數 · ${l[0].replace(/-/g,'/')} ${intraBar?'盤中 '+intra.t+'（收盤前為暫定值）':'收盤'}`;
+ $('qPrice').textContent=f2(l[4]);
+ const c=$('qChg');c.textContent=`${ch>=0?'▲':'▼'} ${f2(Math.abs(ch))}（${(ch/base*100).toFixed(2)}%）`;c.className='chg '+(ch>=0?'up':'dn');
+ $('finding').textContent=(intraBar?'盤中暫定：':'')+'日線'+E.summary(a)}
+
+function renderSide(){const a=A[tf];
+ $('chain').innerHTML=a.W.map((w,i)=>`<span class="${i===a.W.length-1?'now':''}">${w.lab} ${f0(w.v)}</span>`).join('')||'<span>轉折不足</span>';
+ const notes=a.W.filter(w=>w.note).map(w=>`${w.lab}：${w.note}`);
+ $('waveNote').textContent=(notes.length?notes.join('；')+'。':'')+`最後一段為進行中，${TFN[tf]}轉折門檻 ${({d:5,w:8,m:13})[tf]}%。`;
+ const r=E.refs(a),c=a.last[4];
+ const rows=[['過高關卡（前高）',r.ph?.v,'up'],['防守關卡（前低）',r.pl?.v,'dn'],[`9${({d:'日',w:'週',m:'月'})[tf]}最高`,a.h9,''],[`9${({d:'日',w:'週',m:'月'})[tf]}最低`,a.l9,''],['22 期中線 SM22',a.ind.mid.at(-1),'']];
+ $('levels').innerHTML=rows.map(x=>`<span>${x[0]}</span><b class="${x[2]}">${f2(x[1])}</b>`).join('')+(r.ph?`<span class="mu">距前高</span><b class="mu">${(c-r.ph.v>=0?'+':'')+f2(c-r.ph.v)}</b>`:'');
+ const n=[0,0,0];a.votes.forEach(v=>n[v.s===1?0:v.s===0?1:2]++);const T=a.votes.length||1;
+ $('meter').innerHTML=`<i style="width:${n[0]/T*100}%;background:var(--up)"></i><i style="width:${n[1]/T*100}%;background:var(--line)"></i><i style="width:${n[2]/T*100}%;background:var(--dn)"></i>`;
+ const vt=$('voteTxt');vt.textContent=`${a.score>=2?'偏多':a.score<=-2?'偏空':'拉鋸'}：${n[0]} 多、${n[1]} 平、${n[2]} 空`;vt.className=a.score>=2?'up':a.score<=-2?'dn':''}
+
+function renderCards(){$('tfCards').innerHTML=['m','w','d'].map(k=>{const a=A[k],cur=a.cur,s=a.score;const sum=E.summary(a);
+ return `<div class="card"><h3>${TFN[k]}<span class="mu" style="font-weight:400"> · ${k==='m'?'定大方向':k==='w'?'確認趨勢':'找進出點'}</span></h3><div class="chain">${a.W.slice(-3).map((w,i,arr)=>`<span class="${i===arr.length-1?'now':''}">${w.lab} ${f0(w.v)}</span>`).join('')}</div><div class="big ${s>=2?'up':s<=-2?'dn':''}">${s>=2?'偏多':s<=-2?'偏空':'拉鋸'}，目前在 ${cur?cur.lab:'—'}</div><p style="font-size:15px">${sum}</p></div>`}).join('');
+ const ss=['m','w','d'].map(k=>Math.sign(A[k].score>=2?1:A[k].score<=-2?-1:0));
+ $('tfHead').textContent=ss.every(x=>x===1)?'三個週期同步偏多':ss.every(x=>x===-1)?'三個週期同步偏空':'三個週期方向不一致'}
+
+function renderVotes(){const a=A[tf];$('votes').tBodies[0].innerHTML=a.votes.map(v=>`<tr><td><b>${v.k}</b></td><td>${v.t}</td><td class="vote ${v.s>0?'up':v.s<0?'dn':'mu'}">${v.s>0?'偏多':v.s<0?'偏空':'中性'}</td></tr>`).join('')}
+
+function renderRecent(){const a=A.d,R=a.rows,n=R.length;const piv=new Map(a.P.map(p=>[p.i,p]));const wl=new Map(a.W.map(w=>[w.i,w.lab]));
+ let h='';for(let i=n-1;i>=Math.max(1,n-10);i--){const r=R[i],ch=r[4]-R[i-1][4];const hh=r[2]>R[i-1][2]?'過前高':'未過前高',ll=r[3]<R[i-1][3]?'破前低':'未破前低';const pv=piv.get(i);
+  h+=`<tr><td>${r[0].slice(5).replace('-','/')}</td><td class="n">${f2(r[1])}</td><td class="n">${f2(r[2])}</td><td class="n">${f2(r[3])}</td><td class="n"><b>${f2(r[4])}</b></td><td class="n ${ch>=0?'up':'dn'}">${ch>=0?'▲':'▼'}${f2(Math.abs(ch))}</td><td>${hh}、${ll}${wl.has(i)?`，<b>${wl.get(i)}</b>`:pv?'，轉折':''}</td></tr>`}
+ $('recent').tBodies[0].innerHTML=h}
+
+/* main chart */
+const svg=$('chart');
+function drawChart(){const a=A[tf];if(!a)return;const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+ const R=a.rows,n=R.length,cnt=Math.min(SHOW[tf],n),s0=n-cnt,ind=a.ind;
+ const ml=8,mr=W<520?52:68,mt=26,mb=26,pw=W-ml-mr,ph=H-mt-mb,step=pw/cnt,bw=Math.max(1,Math.min(10,step*.65));
+ let lo=Infinity,hi=-Infinity;for(let i=s0;i<n;i++){lo=Math.min(lo,R[i][3],ind.dn[i]??Infinity);hi=Math.max(hi,R[i][2],ind.up[i]??-Infinity)}
+ const pad=(hi-lo)*.08;lo-=pad;hi+=pad;
+ const X=i=>ml+(i-s0+.5)*step,Y=v=>mt+(hi-v)/(hi-lo)*ph;
+ const up=css('--up'),dn=css('--dn'),ink=css('--ink'),mute=css('--mute'),line=css('--line'),band=css('--band');
+ let s='';
+ const rough=(hi-lo)/5,mag=10**Math.floor(Math.log10(rough)),tick=[1,2,2.5,5,10].map(m=>m*mag).find(t=>t>=rough);
+ for(let v=Math.ceil(lo/tick)*tick;v<hi;v+=tick){const y=Y(v);s+=`<line x1="${ml}" x2="${ml+pw}" y1="${y}" y2="${y}" stroke="${line}"/><text x="${W-4}" y="${y+4}" text-anchor="end" font-size="12" fill="${mute}">${f0(v)}</text>`}
+ const pts=(arr)=>{let d='';for(let i=s0;i<n;i++){if(arr[i]==null)continue;d+=(d?'L':'M')+X(i).toFixed(1)+','+Y(arr[i]).toFixed(1)}return d};
+ let bp='',bq='';for(let i=s0;i<n;i++){if(ind.up[i]==null)continue;bp+=(bp?'L':'M')+X(i)+','+Y(ind.up[i]);bq=`L${X(i)},${Y(ind.dn[i])}`+bq}
+ if(bp)s+=`<path d="${bp}${bq.replace(/^L/,'L')}Z" fill="${band}" stroke="none"/>`;
+ const mod=Math.max(1,Math.round(cnt/(W<520?3:6)));
+ for(let i=s0;i<n;i++){if((i-s0)%mod===0&&X(i)>34&&X(i)<ml+pw-30){s+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="${mute}">${tf==='m'?R[i][0].slice(0,7).replace('-','/'):R[i][0].slice(2,10).replace(/-/g,'/')}</text>`}}
+ s+=`<path d="${pts(ind.ma[60])}" fill="none" stroke="${mute}" stroke-width="1.5"/><path d="${pts(ind.ma[20])}" fill="none" stroke="${ink}" stroke-width="1.5"/>`;
+ for(let i=s0;i<n;i++){const [_,o,h,l,c]=R[i],col=c>=o?up:dn,x=X(i);s+=`<line x1="${x}" x2="${x}" y1="${Y(h)}" y2="${Y(l)}" stroke="${col}"/><rect x="${x-bw/2}" y="${Y(Math.max(o,c))}" width="${bw}" height="${Math.max(1,Math.abs(Y(o)-Y(c)))}" fill="${col}"/>`}
+ const r=E.refs(a);
+ for(const [p,col,lab] of [[r.ph,up,'前高'],[r.pl,dn,'前低']]){if(!p||p.v<lo||p.v>hi)continue;const y=Y(p.v);s+=`<line x1="${ml}" x2="${ml+pw}" y1="${y}" y2="${y}" stroke="${col}" stroke-dasharray="6 5"/><text x="${ml+4}" y="${p===r.ph?y-6:y+16}" font-size="12" font-weight="700" fill="${col}">${lab} ${f0(p.v)}</text>`}
+ for(const w of a.W){if(w.i<s0)continue;const x=X(w.i),y=Y(w.v),hiP=w.t==='H';s+=`<circle cx="${x}" cy="${y}" r="4" fill="${ink}"/><text x="${Math.min(Math.max(x,20),ml+pw-20)}" y="${hiP?y-10:y+20}" text-anchor="middle" font-size="${W<520?12:14}" font-weight="800" fill="${ink}">${w.lab}</text>`}
+ const lc=R[n-1][4];s+=`<rect x="${ml+pw+2}" y="${Y(lc)-10}" width="${mr-4}" height="20" fill="${ink}"/><text x="${W-4}" y="${Y(lc)+4}" text-anchor="end" font-size="12" font-weight="700" fill="${css('--bg')}" style="stroke:none">${f0(lc)}</text>`;
+ svg.innerHTML=s}
+const roC=new ResizeObserver(drawChart);roC.observe(svg);
+
+const kd=$('kd');
+function drawKD(){const a=A[tf];if(!a)return;const W=kd.clientWidth,H=kd.clientHeight;if(!W||!H)return;const R=a.rows,n=R.length,cnt=Math.min(SHOW[tf],n),s0=n-cnt,ind=a.ind;
+ const ml=8,mr=40,pw=W-ml-mr,h1=(H-30)*.58,t2=h1+22,h2=H-t2-8,step=pw/cnt;const X=i=>ml+(i-s0+.5)*step,Y1=v=>8+(100-v)/100*(h1-8);
+ const up=css('--up'),dn=css('--dn'),ink=css('--ink'),mute=css('--mute'),line=css('--line');let s='';
+ for(const g of [20,50,80]){s+=`<line x1="${ml}" x2="${ml+pw}" y1="${Y1(g)}" y2="${Y1(g)}" stroke="${line}"/><text x="${W-4}" y="${Y1(g)+4}" text-anchor="end" font-size="12" fill="${mute}">${g}</text>`}
+ const path=(arr,Yf)=>{let d='';for(let i=s0;i<n;i++)d+=(d?'L':'M')+X(i).toFixed(1)+','+Yf(Math.max(0,Math.min(100,arr[i]))).toFixed(1);return d};
+ s+=`<path d="${path(ind.D,Y1)}" fill="none" stroke="${mute}" stroke-width="1.5" stroke-dasharray="4 3"/><path d="${path(ind.K,Y1)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+ let mx=0;for(let i=s0;i<n;i++)mx=Math.max(mx,Math.abs(ind.osc[i]));mx=mx||1;const z=t2+h2/2,bw=Math.max(1,step*.6);
+ s+=`<line x1="${ml}" x2="${ml+pw}" y1="${z}" y2="${z}" stroke="${line}"/><text x="${W-4}" y="${z+4}" text-anchor="end" font-size="12" fill="${mute}">OSC</text>`;
+ for(let i=s0;i<n;i++){const v=ind.osc[i],hh=v/mx*h2/2;s+=`<rect x="${X(i)-bw/2}" y="${v>=0?z-hh:z}" width="${bw}" height="${Math.abs(hh)}" fill="${v>=0?up:dn}"/>`}
+ s+=`<text x="${ml+4}" y="20" font-size="13" font-weight="700" fill="${ink}">K ${ind.K.at(-1).toFixed(1)}　D ${ind.D.at(-1).toFixed(1)}</text>`;
+ kd.innerHTML=s}
+const roK=new ResizeObserver(drawKD);roK.observe(kd);
+
+function renderAll(){compute();renderQuote();renderSide();renderCards();renderVotes();renderRecent();drawChart();drawKD()}
+function renderTf(){renderSide();renderVotes();drawChart();drawKD()}
+document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',()=>{tf=b.dataset.tf;document.querySelectorAll('[data-tf]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderTf()}));
+new MutationObserver(()=>{drawChart();drawKD()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+/* ===== 資料：讀取公開的 Google 試算表 ===== */
+const CONFIG={
+ sheetId:'1yWIxm_tGZpRmvPMM1BwasJVJbYYhhU0OObROxxawSPc',
+ /* 若改用「發布到網路」的 CSV 網址，填在這兩格即可（留空則用下方的 gviz 網址） */
+ histCsv:'',intraCsv:''
+};
+const gviz=(sheet,range)=>`https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(sheet)}&range=${range}`;
+const URLS={hist:CONFIG.histCsv||gviz('大盤日資料','A1:E600'),intra:CONFIG.intraCsv||gviz('盤中','B2:B9')};
+let hist2=[],intra=null,intraBar=false,busy=false,autoT=null,lastOk=0;
+const lastDay=()=>daily.at(-1)[0].replace(/-/g,'/');
+function csv(text){const rows=[];let row=[],f='',q=false;for(let i=0;i<text.length;i++){const ch=text[i];
+ if(q){if(ch==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
+ else if(ch==='"')q=true;else if(ch===','){row.push(f);f=''}else if(ch==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(ch!=='\r')f+=ch}
+ if(f||row.length){row.push(f);rows.push(row)}return rows}
+async function getCsv(url){const r=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);const t=await r.text();if(/^\s*</.test(t))throw new Error('not csv');return csv(t)}
+function rebuild(){daily=E.merge(HIST,hist2);intraBar=false;
+ if(intra&&intra.date>daily.at(-1)[0]){daily.push([intra.date,intra.o,intra.h,intra.l,intra.z]);intraBar=true}
+ renderAll()}
+function parseIntra(vals){const g=i=>String(vals[i]?.[0]??'').trim();const d=g(0).replace(/\D/g,'');if(!/^\d{8}$/.test(d))return null;const n=i=>{const x=parseFloat(g(i).replace(/,/g,''));return isFinite(x)&&x>0?x:NaN};
+ const r={date:`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}`,t:g(1).replace(/[^0-9:]/g,'').slice(0,5),o:n(2),h:n(3),l:n(4),z:n(5),y:n(6)};
+ return [r.o,r.h,r.l,r.z].every(isFinite)?r:null}
+const fmtT=d=>d.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
+async function load(){if(busy)return;busy=true;$('upd').disabled=true;autoLabel();
+ const [h,i]=await Promise.allSettled([getCsv(URLS.hist),getCsv(URLS.intra)]);
+ let msg='';
+ if(h.status==='fulfilled'){const live=E.fromSheet(h.value);if(live.length)hist2=live;else msg='資料源暫時沒有內容。'}else msg='暫時讀不到資料源。';
+ if(i.status==='fulfilled'){const r=parseIntra(i.value);if(r)intra=r}
+ rebuild();
+ if(hist2.length){lastOk=Date.now();const it=intraBar?`，盤中 ${intra.t}`:'';setStatus(msg?'warn':'live',`${msg}最新資料 ${lastDay()}${it}；${fmtT(new Date())} 讀取`)}
+ else setStatus('warn',`${msg}目前顯示內建資料（至 ${lastDay()}）。`);
+ busy=false;$('upd').disabled=false;autoLabel()}
+const inSession=(t=new Date())=>{const tw=new Date(t.getTime()+(t.getTimezoneOffset()+480)*60000);const d=tw.getDay(),m=tw.getHours()*60+tw.getMinutes();return d>0&&d<6&&m>=9*60&&m<=14*60+40};
+const EVERY_ON=5*60*1000,EVERY_OFF=30*60*1000;let nextAt=0,tickT=null;
+function autoLabel(){const on=$('auto').checked,el=$('autoTxt');if(!on){el.textContent='關';return}
+ if(busy){el.textContent='開，讀取中…';return}
+ const sec=Math.max(0,Math.round((nextAt-Date.now())/1000));el.textContent=`開，${inSession()?'盤中':'盤後'}每 ${inSession()?5:30} 分鐘，${Math.floor(sec/60)} 分 ${String(sec%60).padStart(2,'0')} 秒後更新`}
+function schedule(){clearTimeout(autoT);if(!$('auto').checked)return;const ms=inSession()?EVERY_ON:EVERY_OFF;nextAt=Date.now()+ms;autoT=setTimeout(async()=>{if(!document.hidden)await load();schedule()},ms)}
+function setAuto(on){$('auto').checked=on;try{localStorage.setItem('wave-auto',on?'1':'0')}catch(e){}clearInterval(tickT);tickT=on?setInterval(autoLabel,1000):null;schedule();autoLabel()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('auto').checked&&Date.now()-lastOk>EVERY_ON)load()});
+$('upd').onclick=()=>{load().then(schedule)};
+$('auto').addEventListener('change',()=>setAuto($('auto').checked));
+let saved=true;try{saved=localStorage.getItem('wave-auto')!=='0'}catch(e){}
+renderAll();setStatus('','讀取最新資料中…');setAuto(saved);load();
+}
+</script>
+</body>
+</html>

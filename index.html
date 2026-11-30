@@ -374,7 +374,7 @@ const CONFIG={
  /* 若改用「發布到網路」的 CSV 網址，填在這兩格即可（留空則用下方的 gviz 網址） */
  histCsv:'',intraCsv:'',
  /* 個股資料服務：部署 apps-script.gs 的網頁應用程式後，把網址貼在這裡 */
- api:''
+ api:'https://script.google.com/macros/s/AKfycbxpifzcrEHQVb9nAfTpBMaQubiqxbd9fBqlnWlrBl3HgxHIVcfkv_UoOqq6phADOH2Z/exec'
 };
 const gviz=(sheet,range)=>`https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(sheet)}&range=${range}`;
 const URLS={hist:CONFIG.histCsv||gviz('大盤日資料','A1:E600'),intra:CONFIG.intraCsv||gviz('盤中','B2:B9')};

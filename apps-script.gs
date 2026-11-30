@@ -1,9 +1,10 @@
 /**
  * 五波三段看大盤：試算表定時更新 ＋ 個股資料服務
  *
- * 一、定時更新（大盤）
- *   平日 9:00～14:40（台北時間）每 5 分鐘改寫「控制」分頁的 B1，
- *   讓「盤中」與「大盤日資料」本月的匯入公式重新向證交所抓資料。
+ * 一、定時更新（每 5 分鐘）
+ *   盤中（平日 9:00～14:40）：改寫「控制」分頁的 B1 讓試算表重抓，並預先抓好大盤、常用股票、
+ *   最近有人查過的股票，放進快取，網頁打開約 1 秒就有資料。
+ *   盤後：快取保留 6 小時，只補沒有快取的代碼。
  *   安裝：函式選單選 installTrigger → 執行 → 授權一次。停用：執行 removeTrigger。
  *
  * 二、個股資料服務（網頁輸入股票代碼時使用）
@@ -20,24 +21,54 @@ const MONTHS = 15;
 const TZ = 'Asia/Taipei';
 
 /* ---------- 一、定時更新 ---------- */
-function bump() {
-  const now = new Date();
+const WARM = ['TAIEX', '2330', '2317', '2454', '0050'];
+
+function inSession(now) {
   const day = Number(Utilities.formatDate(now, TZ, 'u')); // 1 = 週一 … 7 = 週日
   const hhmm = Number(Utilities.formatDate(now, TZ, 'HHmm'));
-  if (day > 5 || hhmm < 900 || hhmm > 1440) return;
+  return day <= 5 && hhmm >= 900 && hhmm <= 1440;
+}
+
+function tick() {
+  const now = new Date();
+  const live = inSession(now);
+  if (live) bump();
+  const codes = WARM.concat(recentCodes()).filter((c, i, a) => a.indexOf(c) === i);
+  codes.forEach((c, i) => {
+    if (i && live) Utilities.sleep(1000); // 不要一次打太多請求給證交所
+    try { getSymbol(c, live); } catch (err) { console.log(c + ' ' + err); }
+  });
+}
+
+function bump() {
+  const now = new Date();
   const sh = SpreadsheetApp.getActive().getSheetByName(CONTROL_SHEET);
   sh.getRange('B1').setValue(String(now.getTime()));
   sh.getRange('B3').setValue(Utilities.formatDate(now, TZ, 'yyyy/MM/dd HH:mm'));
 }
+
 function installTrigger() {
   removeTrigger();
-  ScriptApp.newTrigger('bump').timeBased().everyMinutes(5).create();
-  bump();
+  ScriptApp.newTrigger('tick').timeBased().everyMinutes(5).create();
+  tick();
 }
 function removeTrigger() {
   ScriptApp.getProjectTriggers()
-    .filter(t => t.getHandlerFunction() === 'bump')
+    .filter(t => ['bump', 'tick'].indexOf(t.getHandlerFunction()) >= 0)
     .forEach(t => ScriptApp.deleteTrigger(t));
+}
+
+/* 最近有人查過的代碼（最多 10 個），定時預先抓好 */
+function rememberCode(code) {
+  if (code === 'TAIEX' || WARM.indexOf(code) >= 0) return;
+  const p = PropertiesService.getScriptProperties();
+  const list = recentCodes().filter(c => c !== code);
+  list.unshift(code);
+  p.setProperty('recent', list.slice(0, 10).join(','));
+}
+function recentCodes() {
+  const v = PropertiesService.getScriptProperties().getProperty('recent');
+  return v ? v.split(',').filter(Boolean) : [];
 }
 
 /* ---------- 二、個股資料服務 ---------- */
@@ -46,23 +77,24 @@ function doGet(e) {
   let out;
   try {
     if (!/^(TAIEX|[0-9]{4,6}[A-Z]?)$/.test(code)) throw new Error('bad_code');
-    out = getSymbol(code);
+    out = getSymbol(code, false);
+    if (out.ok) rememberCode(code);
   } catch (err) {
     out = { ok: false, code: code, error: String(err.message || err) };
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function getSymbol(code) {
+function getSymbol(code, force) {
   const cache = CacheService.getScriptCache();
-  const hot = cache.get('sym:' + code);
+  const hot = force ? null : cache.get('sym:' + code);
   if (hot) return JSON.parse(hot);
 
   // 同一時間只讓一個請求去抓證交所，避免被擋
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(60000)) throw new Error('busy');
   try {
-    const again = cache.get('sym:' + code);
+    const again = force ? null : cache.get('sym:' + code);
     if (again) return JSON.parse(again);
 
     const now = new Date();
@@ -95,7 +127,8 @@ function getSymbol(code) {
       ok: true, code: code, name: name, market: 'tse', rows: rows, missing: missing,
       intra: fetchIntra(code), fetched: Utilities.formatDate(now, TZ, "yyyy-MM-dd'T'HH:mm:ssXXX")
     };
-    if (!missing.length) cache.put('sym:' + code, JSON.stringify(out), 300); // 5 分鐘
+    // 盤中留 6 分鐘（定時更新每 5 分鐘會刷新），盤後留 6 小時
+    if (!missing.length) cache.put('sym:' + code, JSON.stringify(out), inSession(now) ? 360 : 21600);
     return out;
   } finally {
     lock.releaseLock();
@@ -107,7 +140,8 @@ function fetchMonth(code, ym) {
   const url = code === 'TAIEX'
     ? 'https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=' + ym + '01&response=json'
     : 'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=' + ym + '01&stockNo=' + code + '&response=json';
-  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  let res;
+  try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); } catch (err) { return null; } // 連線錯誤時回 null，外層會重試
   if (res.getResponseCode() !== 200) return null;
   let j;
   try { j = JSON.parse(res.getContentText()); } catch (err) { return null; }
@@ -171,6 +205,6 @@ function writeStore(sh, code, ym, month) {
 
 /** 在編輯器裡按「執行」可以先測一次：結果看「執行紀錄」 */
 function testStock() {
-  const r = getSymbol('2330');
+  const r = getSymbol('2330', false);
   Logger.log(r.name + ' ' + r.rows.length + ' 筆，最新 ' + JSON.stringify(r.rows[r.rows.length - 1]) + ' 盤中 ' + JSON.stringify(r.intra));
 }

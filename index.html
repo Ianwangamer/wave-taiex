@@ -422,9 +422,17 @@ async function getApi(code){if(!CONFIG.api)throw new Error('no_api');const r=awa
  const rows=(j.rows||[]).filter(x=>Array.isArray(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&x.slice(1,5).every(v=>typeof v==='number'&&v>0)).map(x=>x.slice(0,5)).sort((a,b)=>a[0]<b[0]?-1:1);
  const it=j.intra;const intraOk=it&&/^\d{4}-\d{2}-\d{2}$/.test(it.date)&&['o','h','l','z'].every(k=>typeof it[k]==='number'&&it[k]>0)?{date:it.date,t:String(it.t||'').replace(/[^0-9:]/g,'').slice(0,5),o:it.o,h:it.h,l:it.l,z:it.z,y:typeof it.y==='number'?it.y:NaN}:null;
  return {code:String(j.code||code).replace(/[^0-9A-Z]/g,''),name:String(j.name||'').slice(0,20),rows,intra:intraOk,missing:Array.isArray(j.missing)&&j.missing.length>0}}
+/* 瀏覽器記住上次資料：再次打開時先秒開，背景更新 */
+const LKEY=c=>'wave-data-'+c;
+function saveLocal(code,d){try{localStorage.setItem(LKEY(code),JSON.stringify({t:Date.now(),...d}))}catch(e){}}
+function loadLocal(code){try{const o=JSON.parse(localStorage.getItem(LKEY(code))||'null');if(!o||Date.now()-o.t>3*864e5||!Array.isArray(o.rows))return null;
+ const rows=o.rows.filter(x=>Array.isArray(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&x.slice(1,5).every(v=>typeof v==='number'&&v>0)).map(x=>x.slice(0,5));if(rows.length<30)return null;
+ const it=o.intra&&/^\d{4}-\d{2}-\d{2}$/.test(o.intra.date)&&['o','h','l','z'].every(k=>typeof o.intra[k]==='number')?o.intra:null;
+ return {t:o.t,rows,intra:it,name:String(o.name||'').replace(/[<>&"']/g,'').slice(0,20),code}}catch(e){return null}}
+const staleMsg=t=>`先顯示 ${fmtT(new Date(t))} 讀取的資料，更新中…`;
 async function loadIndex(){let msg='';
  if(CONFIG.api){try{const j=await getApi('TAIEX');if(j.rows.length){hist2=j.rows;if(j.intra)intra=j.intra;
-  if(sym.code!=='TAIEX')return;rebuild();lastOk=Date.now();setStatus(j.missing?'warn':'live',`${j.missing?'部分月份證交所暫時沒回應，稍後重新整理會補齊；':''}最新資料 ${lastDay()}${intraBar?`，盤中 ${intra.t}`:''}；${fmtT(new Date())} 讀取`);return}}catch(e){}}
+  saveLocal('TAIEX',{rows:j.rows,intra:j.intra});if(sym.code!=='TAIEX')return;rebuild();lastOk=Date.now();setStatus(j.missing?'warn':'live',`${j.missing?'部分月份證交所暫時沒回應，稍後重新整理會補齊；':''}最新資料 ${lastDay()}${intraBar?`，盤中 ${intra.t}`:''}；${fmtT(new Date())} 讀取`);return}}catch(e){}}
  const [h,i]=await Promise.allSettled([getCsv(URLS.hist),getCsv(URLS.intra)]);
  if(h.status==='fulfilled'){const live=E.fromSheet(h.value);if(live.length)hist2=live;else msg='資料源暫時沒有內容。'}else msg='暫時讀不到資料源。';
  if(i.status==='fulfilled'){const r=parseIntra(i.value);if(r)intra=r}
@@ -433,7 +441,7 @@ async function loadIndex(){let msg='';
  if(hist2.length){lastOk=Date.now();setStatus(msg?'warn':'live',`${msg}最新資料 ${lastDay()}${intraBar?`，盤中 ${intra.t}`:''}；${fmtT(new Date())} 讀取`)}
  else setStatus('warn',`${msg}目前顯示內建資料（至 ${lastDay()}）。`)}
 async function loadStock(code,first){try{const j=await getApi(code);if(sym.code!==code)return;
-  if(j.rows.length<30)throw new Error('short');stock=j;sym={code,name:`${code} ${j.name}`.trim()};rebuild();lastOk=Date.now();
+  if(j.rows.length<30)throw new Error('short');stock=j;saveLocal(code,{rows:j.rows,intra:j.intra,name:j.name});sym={code,name:`${code} ${j.name}`.trim()};rebuild();lastOk=Date.now();
   setStatus(j.missing?'warn':'live',`${j.missing?'部分月份證交所暫時沒回應，稍後重新整理會補齊；':''}最新資料 ${lastDay()}${intraBar?`，盤中 ${stock.intra.t}`:''}；${fmtT(new Date())} 讀取`);$('symMsg').textContent=''}
  catch(e){const m=e.message;const t=m==='no_api'?'個股功能還沒啟用：要先部署試算表裡的個股資料服務，網址填進 CONFIG.api。':m==='no_data'||m==='short'?`查不到 ${code} 的資料。目前只支援上市股票與 ETF，上櫃股票之後會加。`:m==='bad_code'?'股票代碼格式不對，請輸入 4～6 位數字。':m==='busy'?'證交所暫時忙碌，請過一分鐘再試。':'暫時讀不到個股資料，請稍後再試。';
   $('symMsg').textContent=t;if(first){selectSym('TAIEX',true)}}}
@@ -445,9 +453,12 @@ async function selectSym(code,silent){code=String(code||'').trim().toUpperCase()
  if(code!=='TAIEX'&&!/^\d{4,6}[A-Z]?$/.test(code)){$('symMsg').textContent='股票代碼格式不對，請輸入 4～6 位數字，例如 2330、0050。';return}
  try{const u=new URL(location.href);if(code==='TAIEX')u.searchParams.delete('code');else u.searchParams.set('code',code);history.replaceState(null,'',u)}catch(e){}
  if(code==='TAIEX'){sym={code:'TAIEX',name:'加權指數'};stock=null;markChips();setTitle();if(!silent)$('symMsg').textContent='';if(hist2.length)rebuild();else renderLoading();await load();schedule();return}
- const prev={...sym};sym={code,name:code};markChips();setTitle();renderLoading();$('symMsg').textContent=`讀取 ${code} 中…第一次查詢一檔股票約需 20 秒。`;busy=true;$('upd').disabled=true;
+ const prev={...sym};const prevStock=stock;stock=null;const loc=loadLocal(code);sym={code,name:loc&&loc.name?`${code} ${loc.name}`:code};markChips();setTitle();
+ if(loc){stock=loc;rebuild();setStatus('',staleMsg(loc.t));$('symMsg').textContent=''}
+ else{renderLoading();$('symMsg').textContent=`讀取 ${code} 中…`;setTimeout(()=>{if(sym.code===code&&!stock&&busy)$('symMsg').textContent=`讀取 ${code} 中…第一次查詢一檔股票約需 20 秒。`},4000)}
+ busy=true;$('upd').disabled=true;
  try{await loadStock(code,true)}finally{busy=false;$('upd').disabled=false}
- if(sym.code===code&&stock){setTitle();markChips()}else if(sym.code===code){sym=prev;markChips();setTitle();if(prev.code==='TAIEX'||stock)rebuild()}schedule()}
+ if(sym.code===code&&stock){setTitle();markChips()}else if(sym.code===code){sym=prev;stock=prevStock;markChips();setTitle();if(prev.code==='TAIEX'||stock)rebuild()}schedule()}
 $('symForm').addEventListener('submit',e=>{e.preventDefault();selectSym($('code').value)});
 document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{$('code').value=c.dataset.code==='TAIEX'?'':c.dataset.code;selectSym(c.dataset.code)}));
 const inSession=(t=new Date())=>{const tw=new Date(t.getTime()+(t.getTimezoneOffset()+480)*60000);const d=tw.getDay(),m=tw.getHours()*60+tw.getMinutes();return d>0&&d<6&&m>=9*60&&m<=14*60+40};
@@ -463,7 +474,9 @@ $('auto').addEventListener('change',()=>setAuto($('auto').checked));
 let saved=true;try{saved=localStorage.getItem('wave-auto')!=='0'}catch(e){}
 renderLoading();setStatus('','讀取最新資料中…');setAuto(saved);markChips();
 let q0='';try{q0=(new URLSearchParams(location.search).get('code')||'').toUpperCase()}catch(e){}
-loadIndex().then(()=>{lastOk=Date.now();if(q0&&q0!=='TAIEX'){$('code').value=q0;selectSym(q0)}});
+if(q0&&q0!=='TAIEX'&&/^\d{4,6}[A-Z]?$/.test(q0)){$('code').value=q0;selectSym(q0);loadIndex()}
+else{const li=loadLocal('TAIEX');if(li){hist2=li.rows;intra=li.intra;rebuild();setStatus('',staleMsg(li.t))}
+ busy=true;$('upd').disabled=true;loadIndex().finally(()=>{busy=false;$('upd').disabled=false;lastOk=Date.now();autoLabel()})}
 }
 </script>
 </body>

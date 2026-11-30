@@ -43,6 +43,12 @@ function tick() {
 }
 
 /* 證交所擋請求時（回傳網頁而不是資料），10 分鐘內不再去抓 */
+/* 今天收盤資料公布的時間（台北 14:35），用來判斷本月快取夠不夠新 */
+function closeTime(now) {
+  const d = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  const t = new Date(d + 'T14:35:00+08:00').getTime();
+  return now.getTime() < t ? t - 86400000 : t; // 還沒到今天收盤，就看昨天收盤
+}
 function blocked() { return CacheService.getScriptCache().get('twse_block') === '1'; }
 function markBlocked() { CacheService.getScriptCache().put('twse_block', '1', 600); }
 
@@ -115,6 +121,10 @@ function getSymbol(code, force) {
       const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
       const ym = Utilities.formatDate(d, TZ, 'yyyyMM');
       let month = ym !== thisMonth ? stored[ym] : null;
+      if (!month && ym === thisMonth && !inSession(now)) { // 收盤後，今天 14:35 之後抓過的本月資料就不用重抓
+        const c = cache.get('cur:' + code);
+        if (c) { const o = JSON.parse(c); if (o.at && o.at >= closeTime(now)) month = o; }
+      }
       if (!month && (fails >= 2 || blocked())) { // 證交所連續失敗或正在擋：先用現有資料，下次再補
         if (ym === thisMonth) { const c = cache.get('cur:' + code); if (c) month = JSON.parse(c); }
         if (!month) { missing.push(ym); continue; }
@@ -126,7 +136,7 @@ function getSymbol(code, force) {
           fetched++;
         }
         if (month && ym !== thisMonth) writeStore(store, code, ym, month); // 沒有資料的月份也記下，不再重抓
-        if (month && ym === thisMonth) cache.put('cur:' + code, JSON.stringify(month), 21600);
+        if (month && ym === thisMonth) { month.at = Date.now(); cache.put('cur:' + code, JSON.stringify(month), 21600); }
         if (!month && ym === thisMonth) { const c = cache.get('cur:' + code); if (c) month = JSON.parse(c); }
         fails = month ? 0 : fails + 1;
       }
@@ -155,7 +165,9 @@ function fetchMonth(code, ym) {
     ? 'https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=' + ym + '01&response=json'
     : 'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=' + ym + '01&stockNo=' + code + '&response=json';
   let res;
-  try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); } catch (err) { return null; } // 連線錯誤時回 null，外層會重試
+  const t0 = Date.now();
+  try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); } catch (err) { if (Date.now() - t0 > 15000) markBlocked(); return null; } // 連線錯誤時回 null，外層會重試
+  if (Date.now() - t0 > 15000) markBlocked(); // 證交所拖很久才回應，視同封鎖
   const text = res.getResponseCode() === 200 ? res.getContentText() : '';
   if (!text || /^\s*</.test(text) || /SECURITY REASONS/i.test(text)) { if (/SECURITY|<html/i.test(text) || res.getResponseCode() === 403) markBlocked(); return null; }
   let j;

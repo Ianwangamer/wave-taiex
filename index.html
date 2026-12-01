@@ -200,7 +200,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 <section class="band" style="background:var(--panel)">
 <div class="wrap">
   <h2>近 10 個交易日</h2>
-  <div class="scroll"><table id="recent"><thead><tr><th>日期</th><th class="n">開</th><th class="n">高</th><th class="n">低</th><th class="n">收</th><th class="n">漲跌</th><th>高低點</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table id="recent"><thead><tr><th>日期</th><th class="n">開</th><th class="n">高</th><th class="n">低</th><th class="n">收</th><th class="n">漲跌</th><th>與前一日比、轉折</th></tr></thead><tbody></tbody></table></div>
 </div>
 </section>
 
@@ -229,7 +229,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
     <div><h3>指標投票</h3>均線、KD、MACD OSC、布林通道各投偏多、中性或偏空一票。兩票以上同方向才算占優，否則視為拉鋸。</div>
     <div><h3>條件式結論</h3>總結一律寫成「過了關卡就怎樣，沒過就防什麼」，重點是事先定好價位，而不是預測。</div>
   </div>
-  <p class="note">自動數浪只是候選答案。波浪理論本來就主觀，3高沒過 1高時程式會併入第 2 波，4低跌進 1高區時會標「數浪存疑」，請以自己的判讀為準。月線目前歷史資料約兩年，長波段位置僅供參考。</p>
+  <p class="note">自動數浪只是候選答案。波浪理論本來就主觀，3高沒過 1高時程式會併入第 2 波，4低跌進 1高區時會改判前一個高點已是 5高、改數 a、b、c 波，請以自己的判讀為準。月線目前歷史資料約兩年，月線的 MACD、KD 與長波段位置僅供參考；月初、週初才走幾天時，該週期最後一根 K 棒還沒走完，判讀會標「暫定」。</p>
 </div>
 </section>
 
@@ -262,7 +262,7 @@ function parseRoc(s){const m=String(s||'').trim().match(/^(\d{2,4})[\/\-.](\d{1,
 /* 試算表 values -> [[date,o,h,l,c]] */
 function fromSheet(values){const out=[];for(const r of values||[]){const d=parseRoc(r[0]);if(!d)continue;const o=num(r[1]),h=num(r[2]),l=num(r[3]),c=num(r[4]);if([o,h,l,c].some(x=>!isFinite(x)||x<=0))continue;out.push([d,o,h,l,c])}return out}
 function merge(...sets){const m=new Map();for(const s of sets)for(const r of s)m.set(r[0],r);return [...m.values()].sort((a,b)=>a[0]<b[0]?-1:1)}
-function resample(rows,tf){if(tf==='d')return rows.map(r=>r.slice());const key=d=>{if(tf==='m')return d.slice(0,7);const t=new Date(d+'T00:00:00Z');const day=(t.getUTCDay()+6)%7;t.setUTCDate(t.getUTCDate()-day);return t.toISOString().slice(0,10)};const out=[];let cur=null,k=null;for(const r of rows){const kk=key(r[0]);if(kk!==k){if(cur)out.push(cur);k=kk;cur=[r[0],r[1],r[2],r[3],r[4]]}else{cur[0]=r[0];cur[2]=Math.max(cur[2],r[2]);cur[3]=Math.min(cur[3],r[3]);cur[4]=r[4]}}if(cur)out.push(cur);return out}
+function resample(rows,tf){if(tf==='d')return rows.map(r=>r.slice());const key=d=>{if(tf==='m')return d.slice(0,7);const t=new Date(d+'T00:00:00Z');const day=(t.getUTCDay()+6)%7;t.setUTCDate(t.getUTCDate()-day);return t.toISOString().slice(0,10)};const out=[];let cur=null,k=null,cnt=0;for(const r of rows){const kk=key(r[0]);if(kk!==k){if(cur)out.push(cur);k=kk;cnt=0;cur=[r[0],r[1],r[2],r[3],r[4]]}else{cur[0]=r[0];cur[2]=Math.max(cur[2],r[2]);cur[3]=Math.min(cur[3],r[3]);cur[4]=r[4]}cnt++}if(cur)out.push(cur);out.lastDays=cnt;return out}
 const sma=(a,n)=>a.map((_,i)=>{if(i<n-1)return null;let s=0;for(let j=i-n+1;j<=i;j++)s+=a[j];return s/n});
 function ema(a,n){const k=2/(n+1);let e=null;return a.map(v=>e=e===null?v:e+k*(v-e))}
 function indicators(rows){const C=rows.map(r=>r[4]),H=rows.map(r=>r[2]),L=rows.map(r=>r[3]);
@@ -297,21 +297,32 @@ function analyze(rows,tf){const pct={d:.05,w:.08,m:.13}[tf];const ind=indicators
  const votes=[];
  const m5=ind.ma[5][n],m10=ind.ma[10][n],m20=ind.ma[20][n];
  if(m20!=null){const s=c>m20&&m5>m10?1:c<m20&&m5<m10?-1:0;votes.push({k:'均線',s,t:`收 ${f2(c)}，${c>m20?'站上':'跌破'} 20 線 ${f2(m20)}；5 線${m5>m10?'在 10 線之上':'在 10 線之下'}`})}
- {const s=a.K>a.D&&a.K>=b.K?1:a.K<a.D&&a.K<=b.K?-1:0;votes.push({k:'KD',s,t:`K${a.K.toFixed(0)} D${a.D.toFixed(0)}，${a.K>a.D?'交叉向上':'交叉向下'}，K 值${a.K>=b.K?'上揚':'轉向下'}${a.K>80?'，高檔區':a.K<20?'，低檔區':''}`})}
+ {const s=a.K>a.D&&a.K>=b.K?1:a.K<a.D&&a.K<=b.K?-1:0;const x=a.K>a.D&&b.K<=b.D?'剛黃金交叉':a.K<a.D&&b.K>=b.D?'剛死亡交叉':a.K>a.D?'K 在 D 之上':'K 在 D 之下';votes.push({k:'KD',s,t:`K${a.K.toFixed(0)} D${a.D.toFixed(0)}，${x}，K 值${a.K>=b.K?'上揚':'轉向下'}${a.K>80?'，高檔區':a.K<20?'，低檔區':''}`})}
  {const s=a.osc>0&&a.osc>=b.osc?1:a.osc<0&&a.osc<=b.osc?-1:0;votes.push({k:'MACD OSC',s,t:`OSC ${a.osc.toFixed(1)}，${a.osc>0?'買盤':'賣盤'}${Math.abs(a.osc)>=Math.abs(b.osc)?'擴張':'收斂'}`})}
  if(ind.mid[n]!=null){const md=ind.mid[n],mdp=ind.mid[n-1]??md,s=c>md&&md>=mdp?1:c<md&&md<=mdp?-1:0;votes.push({k:'布林通道',s,t:`上軌 ${f2(ind.up[n])}、中線 ${f2(md)}、下軌 ${f2(ind.dn[n])}；${c>ind.up[n]?'突破上軌，過熱':c>md?'在中線之上':'在中線之下'}`})}
  const score=votes.reduce((x,y)=>x+y.s,0);
  const a9=Math.max(0,n-8),h9=Math.max(...ind.H.slice(a9,n+1)),l9=Math.min(...ind.L.slice(a9,n+1));
  const cur=W.at(-1);
- return {tf,rows,ind,P,W,hl,votes,score,cur,h9,l9,last:rows[n],prev:rows[n-1]}}
+ return {tf,rows,ind,P,W,hl,votes,score,cur,h9,l9,nd:rows.lastDays,last:rows[n],prev:rows[n-1]}}
 function f2(x){return x==null||!isFinite(x)?'—':x.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2})}
-function summary(A){const {cur,score,last}=A;const c=last[4];const {ph,pl}=refs(A);let s='';
- if(cur&&cur.open&&cur.t==='L'&&cur.lab!=='落底'){
-  s+=`目前在「${cur.lab}」回測中，低點 ${f2(cur.v)}。守住 ${f2(cur.v)} 不破，有機會展開反彈${ph?`，上方關注前高 ${f2(ph.v)}`:''}；跌破則防續探低。`}
+function summary(A){const {cur,score,last,tf}=A;const c=last[4];const {ph,pl}=refs(A);let s='';
+ if(cur&&cur.open&&cur.t==='L'){
+  s+=cur.lab==='落底'?`目前仍在探底，低點 ${f2(cur.v)}。止跌前先別急著進場${ph?`，反彈要先過前高 ${f2(ph.v)} 才算轉強`:''}。`
+   :`目前在「${cur.lab}」回測中，低點 ${f2(cur.v)}。守住 ${f2(cur.v)} 不破，有機會展開反彈${ph?`，上方關注前高 ${f2(ph.v)}`:''}；跌破則防續探低。`}
+ else if(cur&&cur.t==='H'&&cur.lab==='b高'){
+  s+=`目前在「b高」反彈中（下跌段裡的反彈），反彈高點 ${f2(cur.v)}。`;
+  if(ph)s+=c>ph.v?`已站上前高 ${f2(ph.v)}，若站穩，可能不只是反彈，改看新一波上漲；`:`未過前高 ${f2(ph.v)} 之前，仍要防「c低」再探；`;
+  if(pl)s+=`跌破前低 ${f2(pl.v)} 確認進入 c 波。`}
  else{
   s+=(cur?`目前在${cur.lab==='落底'?'落底後的第 1 波':cur.open?`「${cur.lab}」進行中`:`「${cur.lab}」之後`}`:'波段尚未成形')+'。';
-  if(ph&&pl){s+=c>ph.v?`已過前高 ${f2(ph.v)}，關注續創高走高機會；回跌破前高，防假突破。`:`距前高 ${f2(ph.v)} 還差 ${f2(ph.v-c)} 點，關注過高續走高機會；未過，防回測前低 ${f2(pl.v)}。`}}
- s+=score>=2?'指標多方占優。':score<=-2?'指標空方占優，宜保守。':'指標多空拉鋸。';return s}
+  if(ph&&pl){
+   if(c>ph.v)s+=`已過前高 ${f2(ph.v)}，關注續創高走高機會；回跌破前高，防假突破。`;
+   else if(cur&&cur.t==='H'&&cur.open&&cur.v>ph.v)s+=`本波高點 ${f2(cur.v)} 曾過前高 ${f2(ph.v)}，但目前收在前高之下，留意假突破；跌破前低 ${f2(pl.v)} 則轉弱。`;
+   else s+=`距前高 ${f2(ph.v)} 還差 ${f2(ph.v-c)} 點，關注過高續走高機會；未過，防回測前低 ${f2(pl.v)}。`}
+  if(cur&&cur.lab==='5高')s+='5高是末升段，創高後要留意轉入 a 波回檔。'}
+ s+=score>=2?'指標多方占優。':score<=-2?'指標空方占優，宜保守。':'指標多空拉鋸。';
+ if(A.nd&&A.nd<=3&&tf!=='d'){const u=tf==='m'?'月':'週';s+=`（本${u}才 ${A.nd} 個交易日，${u}線 K 棒還沒走完，判讀暫定）`}
+ return s}
 function refs(A){const n=A.rows.length-1;const hs=A.P.filter(p=>p.t==='H'&&p.i<n),ls=A.P.filter(p=>p.t==='L'&&p.i<n);return {ph:hs.at(-1),pl:ls.at(-1)}}
 return {refs,parseRoc,fromSheet,merge,resample,indicators,zigzag,countWaves,analyze,summary,f2,LAB};
 })();
@@ -358,7 +369,7 @@ function renderCards(){$('tfCards').innerHTML=['m','w','d'].map(k=>{const a=A[k]
 function renderVotes(){const a=A[tf];$('votes').tBodies[0].innerHTML=a.votes.map(v=>`<tr><td><b>${v.k}</b></td><td>${v.t}</td><td class="vote ${v.s>0?'up':v.s<0?'dn':'mu'}">${v.s>0?'偏多':v.s<0?'偏空':'中性'}</td></tr>`).join('')}
 
 function renderRecent(){const a=A.d,R=a.rows,n=R.length;const piv=new Map(a.P.map(p=>[p.i,p]));const wl=new Map(a.W.map(w=>[w.i,w.lab]));
- let h='';for(let i=n-1;i>=Math.max(1,n-10);i--){const r=R[i],ch=r[4]-R[i-1][4];const hh=r[2]>R[i-1][2]?'過前高':'未過前高',ll=r[3]<R[i-1][3]?'破前低':'未破前低';const pv=piv.get(i);
+ let h='';for(let i=n-1;i>=Math.max(1,n-10);i--){const r=R[i],ch=r[4]-R[i-1][4];const hh=r[2]>R[i-1][2]?'過昨高':'未過昨高',ll=r[3]<R[i-1][3]?'破昨低':'未破昨低';const pv=piv.get(i);
   h+=`<tr><td>${r[0].slice(5).replace('-','/')}</td><td class="n">${f2(r[1])}</td><td class="n">${f2(r[2])}</td><td class="n">${f2(r[3])}</td><td class="n"><b>${f2(r[4])}</b></td><td class="n ${ch>=0?'up':'dn'}">${ch>=0?'▲':'▼'}${f2(Math.abs(ch))}</td><td>${hh}、${ll}${wl.has(i)?`，<b>${wl.get(i)}</b>`:pv?'，轉折':''}</td></tr>`}
  $('recent').tBodies[0].innerHTML=h}
 
@@ -460,7 +471,7 @@ function loadLocal(code){try{const o=JSON.parse(localStorage.getItem(LKEY(code))
  const rows=o.rows.filter(x=>Array.isArray(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&x.slice(1,5).every(v=>typeof v==='number'&&v>0)).map(x=>x.slice(0,5));if(rows.length<30)return null;
  const it=o.intra&&/^\d{4}-\d{2}-\d{2}$/.test(o.intra.date)&&['o','h','l','z'].every(k=>typeof o.intra[k]==='number')?o.intra:null;
  return {t:o.t,rows,intra:it,name:String(o.name||'').replace(/[<>&"']/g,'').slice(0,20),code}}catch(e){return null}}
-const staleMsg=t=>`先顯示 ${fmtT(new Date(t))} 讀取的資料，更新中…`;
+const staleMsg=t=>{const d=new Date(t);return `先顯示 ${d.getMonth()+1}/${d.getDate()} ${fmtT(d)} 讀取的資料（資料到 ${lastDay()}），更新中…`};
 async function loadIndex(){let msg='';
  if(CONFIG.api){try{const j=await getApi('TAIEX');if(j.rows.length){hist2=j.rows;if(j.intra)intra=j.intra;
   saveLocal('TAIEX',{rows:j.rows,intra:j.intra});if(sym.code!=='TAIEX')return;rebuild();lastOk=Date.now();setStatus(j.missing?'warn':'live',`${j.missing?'部分月份證交所暫時沒回應，稍後重新整理會補齊；':''}最新資料 ${lastDay()}${intraBar?`，盤中 ${intra.t}`:''}；${fmtT(new Date())} 讀取`);return}}catch(e){}}
@@ -522,11 +533,12 @@ function lineFor(a,tf){const w=a.cur;if(!w)return `${TFL[tf]}線波段尚未成�
  if(w.t==='L'){const rh=refHigh(a,w);const nx=['c低','落底'].includes(w.lab)?'新波段走勢':w.lab==='a低'?'b高反彈':NEXT[w.lab];
   if(c<w.v)return `見${T}${w.lab}${nf(w.v)}已跌破，防續探低，待止跌再低接`;
   return `見${T}${tf==='d'?'':'回測'}${w.lab}${nf(w.v)}，止跌低接過${nf(rh)}，見${nx}機會，未過，防破${nf(w.v)}續修正`}
- const nl=NEXT[w.lab]||'回檔';const guard=tf==='d'?a.l9:(E.refs(a).pl?.v);
+ const nl=NEXT[w.lab]||'回檔';const guard=E.refs(a).pl?.v,ph=E.refs(a).ph?.v;
+ if(w.lab==='b高')return `見${T}b高${nf(w.v)}反彈，${ph!=null&&c>ph?`已過前高${nf(ph)}，站穩可望轉強`:`未過前高${nf(ph)}前防c低再探`}，跌破${nf(guard)}，見c低修正風險`;
  return `見${T}${w.lab}${nf(w.v)}，有續過高機會，跌破${nf(guard)}，見${nl}修正風險`}
 function weekLine(a){const w=a.cur;if(!w)return '看周回測：波段尚未成形';const c=a.last[4];
  if(w.t==='L'){const rh=refHigh(a,w);return c<w.v?`看周回測：已破${nf(w.v)}，防續探低，待止跌再低接`:`看周回測：${nf(w.v)}未破，逢回低接過${nf(rh)}，過高見新波段走勢機會，未過，防破${nf(w.v)}續修正`}
- const pl=E.refs(a).pl;return `看周${w.lab}${nf(w.v)}：有續過高機會，回檔守${nf(pl?.v)}，跌破防修正`}
+ const pl=E.refs(a).pl;if(w.lab==='b高')return `看周b高${nf(w.v)}：屬反彈，回檔守${nf(pl?.v)}，跌破防c低再探`;return `看周${w.lab}${nf(w.v)}：有續過高機會，回檔守${nf(pl?.v)}，跌破防修正`}
 function maRow(a,tf,ns){const n=a.rows.length-1,T=TFL[tf];return ns.map(k=>`${k}${T}線 ${nf(a.ind.ma[k][n])}${ar(a.ind.ma[k],n)}`).join('、')}
 function startOf(rows,tf){const last=rows.at(-1)[0];const key=d=>{if(tf==='m')return d.slice(0,7);const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-((t.getUTCDay()+6)%7));return t.toISOString().slice(0,10)};
  const k=key(last);return rows.find(r=>key(r[0])===k)[0]}
@@ -537,7 +549,7 @@ function buildCard(code,name,rows){
  const ch=c-p[4],rng=h-l,vol=Math.floor(rng/c*10000)/100;const nm=code+name;
  const sm=(a,tf)=>{const i=a.rows.length-1,md=a.ind.mid[i];if(md==null)return `${TFL[tf]}　SM22 資料不足`;return `${TFL[tf]}　SM22${ar(a.ind.mid,i)}${nf(md)}${a.last[4]>md?'上走高':'下有壓'}`};
  const bb=(a,tf)=>{const i=a.rows.length-1;if(a.ind.up[i]==null)return `${TFL[tf]}布林通道 資料不足`;return `${TFL[tf]}上軌2${ar(a.ind.up,i)}${nf(a.ind.up[i])}　下軌2${ar(a.ind.dn,i)}${nf(a.ind.dn[i])}`};
- const kd=(a,tf)=>{const i=a.rows.length-1,K=a.ind.K[i],Dd=a.ind.D[i],J=a.ind.J[i];return `${TFL[tf]} K${Math.round(K)} D${Math.round(Dd)}${K>=Dd?'交叉向上':'交叉向下'} J${Math.round(J)}${ar(a.ind.J,i)}`};
+ const kd=(a,tf)=>{const i=a.rows.length-1,K=a.ind.K[i],Dd=a.ind.D[i],J=a.ind.J[i];const pK=a.ind.K[i-1],pD=a.ind.D[i-1],x=K>Dd&&pK<=pD?'交叉向上':K<Dd&&pK>=pD?'交叉向下':K>=Dd?'K在D上':'K在D下';return `${TFL[tf]} K${Math.round(K)} D${Math.round(Dd)}${x} J${Math.round(J)}${ar(a.ind.J,i)}`};
  const wb=W.rows.at(-1),mb=M.rows.at(-1);
  const wk=startOf(R,'w'),mk=startOf(R,'m');
  return [
